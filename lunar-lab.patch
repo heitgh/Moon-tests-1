@@ -1,14 +1,15 @@
 diff --git a/.gitignore b/.gitignore
-index 226abe4..b0e9fea 100644
+index 226abe4..a023ee5 100644
 --- a/.gitignore
 +++ b/.gitignore
-@@ -16,3 +16,6 @@ database/backups/
+@@ -16,3 +16,7 @@ database/backups/
  *.dmg
  *.exe
  .DS_Store
 +lab-profile/
 +lab-evidence/
 +release-lab/
++docs/simulation-100/
 diff --git a/CHANGELOG.md b/CHANGELOG.md
 index 6b70dc7..ec17ea9 100644
 --- a/CHANGELOG.md
@@ -111,10 +112,10 @@ index 5fb641e..7c8ddc1 100644
  function dataBuffer(data: string, mimeType: string): Buffer {
 diff --git a/docs/LUNAR-LAB-HANDOFF.md b/docs/LUNAR-LAB-HANDOFF.md
 new file mode 100644
-index 0000000..24147d6
+index 0000000..4d1cbe2
 --- /dev/null
 +++ b/docs/LUNAR-LAB-HANDOFF.md
-@@ -0,0 +1,15 @@
+@@ -0,0 +1,20 @@
 +# Moon UI Lab — 2026-11-30
 +
 +Base: eda483d4afc93b1905a338d4e4597e04c3f5d215. Independent experimental interface; no Opera assets or implementation were imported.
@@ -130,6 +131,11 @@ index 0000000..24147d6
 +Final local suite: 347 tests passed in 72 files. GitHub test build: https://github.com/heitgh/Moon-tests-1/actions/runs/46358515181 (status must be checked). Local executable copy: Desktop/navegadores/moon/Moon-UI-Lab/Moon UI Lab.exe. Launch of the packaged executable was rejected by automatic command review; no alternative launch attempted. Local installer and portable are NotSigned. SHA256 setup: CB53CF7D344BBEB66B341CFE3EE9EC76EACD8226B8039469A4EF4BB44014F865; portable: 7DEDDED6EA0260A7B2A3B7DE71FDF8E4A47DB160C6A8F615BE0AE6387D9FEE47.
 +
 +CI COMPLETE: https://github.com/heitgh/Moon-tests-1/actions/runs/46358779075 concluded success. Published prerelease with Setup, Portable and SHA256SUMS: https://github.com/heitgh/Moon-tests-1/releases/tag/lunar-ui-lab-2026-11-30 . Remote build reproduces public base 56aa125 + local differences + UI via patch. Remote binaries differ from local hashes; use release SHA256SUMS for downloaded artifacts. Full interface overhaul and manual packaged validation remain pending.
++
++## Lab 2 checkpoint — 2026-11-30
++Version 0.6.0-alpha.8.lab.2. Implemented ui/lab/lab-chrome.ts, toolbar accessory slot, reversible minimal/classic mode, persisted sidebar/service toggles, validated custom web shortcuts, music hub and workspace tab map. Native visibility operations serialized and quick panel removed from DOM on close. Main test profile isolated from running user's lab instance. Three regression tests added. 350 tests/73 files passed; new files lint and typecheck passed; real Electron mode/reload/music/map/AI status/SQLite passed. Source and workflow committed only to Moon-tests-1 codex/lunar-ui-lab, dbe17d0a51b2b041a58f5f883cd97b21e25fc85f. CI: https://github.com/heitgh/Moon-tests-1/actions/runs/46364020220 . Target release lunar-ui-lab-2026-11-30-r2. Screenshots lab-evidence/home.png, quick-settings.png, classic.png, music.png, tab-map.png. Future entries are honest placeholders: capture, AI, MCP, extensions, cloud account. Do not report those as implemented integrations. Local compiled package launch earlier was rejected by auto-review; no bypass attempted. Latest R2 package is built remotely. Lower-model Luna review completed (read-only); host cancellation policy verified in main, toolbar integration in components/toolbar.ts.
++
++Lab2 CI completed SUCCESS. Verified release https://github.com/heitgh/Moon-tests-1/releases/tag/lunar-ui-lab-2026-11-30-r2 contains Setup, Portable and SHA256SUMS. This satisfies the current test-build delivery milestone; further graphic direction should use user feedback. No production merge performed.
 diff --git a/docs/UI-LAB-R2.md b/docs/UI-LAB-R2.md
 new file mode 100644
 index 0000000..fba9e5a
@@ -150,6 +156,39 @@ index 0000000..fba9e5a
 +Verification: real Electron exercises reversible mode changes and persistence after reload, Home, quick settings, media and tab-map panels, honest AI status, Moon Studio, and SQLite. Unit tests cover mode persistence and URL validation. Package installation, removal, assistive technology and prolonged use still require manual validation. No Authenticode certificate is configured. Keep system protections enabled.
 +
 +No production merge. Screenshots are generated from a separate lab profile without personal data. Future implementation of AI, MCP and account sync requires independent architecture and security review.
+diff --git a/docs/UI-LAB-R3.md b/docs/UI-LAB-R3.md
+new file mode 100644
+index 0000000..a62c54b
+--- /dev/null
++++ b/docs/UI-LAB-R3.md
+@@ -0,0 +1,27 @@
++# Moon UI Lab 3 — bases visuais e cenários sintéticos
++
++Versão experimental 0.6.0-alpha.8.lab.3; somente repositório de testes.
++
++Abra “Configurar barra lateral” ou Moon Studio → “Estilo e barra lateral”. Escolha a base, leia a descrição e pressione “Aplicar preset”. “Desfazer preset” restaura os campos do último preset que ainda não foram alterados depois.
++
++| Base | Comportamento |
++|---|---|
++| Minimalista | Abas no topo, camada compacta e compositor da Home. |
++| Moon clássico | Controles mais espaçosos e visual tradicional; controles do laboratório permanecem como retorno. |
++| Foco | Abas verticais reais à esquerda e layout compacto, voltado a leitura e trabalho. |
++| Gamer | Controles espaçosos e contornos que usam o acento do próprio tema. |
++| Personalizado | Mantém a configuração atual para combinar escolhas no Moon Studio. |
++
++São interpretações independentes de necessidades de navegação; não reproduzem recursos ou identidade do Zen, Opera Neon ou GX. A base não substitui preferências de wallpaper, cores, serviços ou sidebar. Não é necessário reaplicar o layout ao abrir o navegador; as preferências v2 são reconhecidas e migradas na primeira gravação.
++
++Validação desta rodada: Electron com perfil descartável verificou as cinco bases, persistência de Foco após reload, desfazer para clássico, ausência do compositor no clássico, Ctrl+K no compositor minimalista e SQLite. Testes unitários verificam preservação de alterações posteriores ao preset. As capturas não comprovam usabilidade com pessoas. Telas estreitas, tema claro e instalação/remoção empacotada não foram homologados nesta rodada.
++
++## Exercício dos 100 perfis
++
++Execute `node scripts/simulate-ui-cohort.mjs` para gerar `docs/simulation-100/`: relatório, painel HTML com filtro, JSON de premissas/fontes e 100 fichas individuais. O arquivo ZIP publicado contém o mesmo conjunto gerado no CI.
++
++**Não houve 100 pessoas reais nem três meses de uso observado.** São roteiros determinísticos de cenários. Cada persona tem objetivo, ambiente, capacidade de configuração, wallpaper fictício, paleta, layout, necessidades, três períodos, reações roteirizadas e critério de retorno. Datas de abandono são escolhas de roteiro, não medições. A amostra intencional não representa consumidores nem estima retenção.
++
++O cenário A trata a edição offline literal, inadequada como navegador padrão online. O cenário B supõe somente remoção desse bloqueio e disponibilidade de navegação básica. Capacidades não homologadas continuam indeterminadas. Use as fichas para planejar pesquisa real e testes, não como evidência de aprovação comercial.
++
++Continuam indisponíveis: inferência de IA, conta/sync, instalação de extensões, MCP e captura de página. Multimídia permanece uma lista de atalhos. Pacotes de teste sem Authenticode; manter proteções do sistema. Nenhuma mudança de produção ou merge acompanha esta pré-release.
 diff --git a/docs/lunar-lab-design.md b/docs/lunar-lab-design.md
 new file mode 100644
 index 0000000..e29a7ee
@@ -279,21 +318,21 @@ index 77c37a7..860a8f0 100644
 +app.setPath("sessionData", labData);
 +await import("./dist/types/apps/desktop/electron/main/main.js");
 diff --git a/package-lock.json b/package-lock.json
-index 911e8c6..8ca01d9 100644
+index 911e8c6..26a9210 100644
 --- a/package-lock.json
 +++ b/package-lock.json
 @@ -1,12 +1,12 @@
  {
    "name": "moon-browser",
 -  "version": "0.6.0-alpha.8",
-+  "version": "0.6.0-alpha.8.lab.2",
++  "version": "0.6.0-alpha.8.lab.3",
    "lockfileVersion": 3,
    "requires": true,
    "packages": {
      "": {
        "name": "moon-browser",
 -      "version": "0.6.0-alpha.8",
-+      "version": "0.6.0-alpha.8.lab.2",
++      "version": "0.6.0-alpha.8.lab.3",
        "license": "MIT",
        "workspaces": [
          "apps/desktop",
@@ -320,14 +359,14 @@ index 911e8c6..8ca01d9 100644
        "dependencies": {
          "@electron-internal/extract-zip": "^1.0.1",
 diff --git a/package.json b/package.json
-index 9ac504f..2334eb2 100644
+index 9ac504f..681c0e3 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,6 +1,6 @@
  {
    "name": "moon-browser",
 -  "version": "0.6.0-alpha.8",
-+  "version": "0.6.0-alpha.8.lab.2",
++  "version": "0.6.0-alpha.8.lab.3",
    "description": "Moon Browser — ergonomic, privacy-conscious and highly customizable desktop browser.",
    "desktopName": "moon-browser.desktop",
    "private": true,
@@ -340,18 +379,42 @@ index 9ac504f..2334eb2 100644
      "electron-builder": "^26.0.0",
      "eslint": "^9.0.0",
      "happy-dom": "^21.0.4",
+diff --git a/scripts/check-simulation-panel.mjs b/scripts/check-simulation-panel.mjs
+new file mode 100644
+index 0000000..469d26a
+--- /dev/null
++++ b/scripts/check-simulation-panel.mjs
+@@ -0,0 +1,16 @@
++/* global console */
++import { chromium, expect } from '@playwright/test';
++import { pathToFileURL } from 'node:url';
++import { resolve } from 'node:path';
++const browser=await chromium.launch({channel:'msedge',headless:true});
++try {
++  const page=await browser.newPage({viewport:{width:1280,height:900}});
++  await page.goto(pathToFileURL(resolve('docs/simulation-100/painel.html')).href);
++  await expect(page.locator('details')).toHaveCount(100);
++  await page.getByRole('searchbox').fill('P043');
++  await expect(page.locator('details:visible')).toHaveCount(1);
++  await page.locator('details:visible summary').click();
++  await expect(page.locator('details:visible article')).toContainText('Mês 3');
++  await page.screenshot({path:'lab-evidence/simulation-panel.png',fullPage:true});
++  console.log('Simulation panel: 100 cards; filter P043; three-month detail passed.');
++} finally { await browser.close(); }
 diff --git a/scripts/lab-preview.mjs b/scripts/lab-preview.mjs
 new file mode 100644
-index 0000000..664b29c
+index 0000000..c8a8fa9
 --- /dev/null
 +++ b/scripts/lab-preview.mjs
-@@ -0,0 +1,51 @@
+@@ -0,0 +1,88 @@
 +/* global process, console, setTimeout */
 +import { _electron as electron, expect } from '@playwright/test';
-+import { mkdir } from 'node:fs/promises';
-+import { resolve } from 'node:path';
++import { mkdir, mkdtemp } from 'node:fs/promises';
++import { join } from 'node:path';
++import { tmpdir } from 'node:os';
 +await mkdir('lab-evidence', { recursive: true });
-+const app = await electron.launch({args:['.'], env:{...process.env, NODE_ENV:'test', MOON_TEST_OFFLINE:'1', MOON_TEST_PROFILE_DIR:resolve('lab-profile')}});
++const profile = await mkdtemp(join(tmpdir(), 'moon-ui-lab-presets-'));
++const app = await electron.launch({args:['.'], env:{...process.env, NODE_ENV:'test', MOON_TEST_OFFLINE:'1', MOON_TEST_PROFILE_DIR:profile}});
 +try {
 +  app.process().stderr.on('data', data => console.error(String(data)));
 +  await app.firstWindow();
@@ -362,19 +425,54 @@ index 0000000..664b29c
 +  await page.waitForLoadState('domcontentloaded');
 +  await page.getByLabel('Pular configuração inicial').click({timeout:15000}).catch(()=>{});
 +  await page.locator('.moon-browser-shell').waitFor({timeout:20000});
++  const shell = page.locator('.moon-lunar-lab');
++  const documentRoot = page.locator('html');
++  const openPresets = () => page.getByRole('button', {name:'Configurar barra lateral',exact:true}).click();
++  const closePresets = () => page.getByRole('button', {name:'Fechar painel rápido',exact:true}).click();
++  const applyPreset = async (preset, tabs, density) => {
++    await page.getByLabel('Estilo da interface', {exact:true}).selectOption(preset);
++    await page.getByRole('button', {name:'Aplicar preset',exact:true}).click();
++    await expect(shell).toHaveAttribute('data-lab-mode', preset);
++    await expect(documentRoot).toHaveAttribute('data-moon-tabs', tabs);
++    await expect(documentRoot).toHaveAttribute('data-moon-density', density);
++  };
++
++  await expect(shell).toHaveAttribute('data-lab-mode','minimal');
 +  await page.screenshot({path:'lab-evidence/home.png'});
-+  await page.getByRole('button', {name:'Configurar barra lateral',exact:true}).click();
++  await page.screenshot({path:'lab-evidence/preset-minimal.png'});
++  await page.keyboard.press('ControlOrMeta+k');
++  await expect(page.getByRole('textbox', {name:'Pesquisar com o Moon'})).toBeFocused();
++  await openPresets();
 +  await expect(page.getByRole('dialog', {name:'Sua barra, do seu jeito'})).toBeVisible();
 +  await page.screenshot({path:'lab-evidence/quick-settings.png'});
-+  await page.getByLabel('Estilo da interface',{exact:true}).selectOption('classic');
-+  await expect(page.locator('.moon-lunar-lab')).toHaveAttribute('data-lab-mode','classic');
-+  await page.getByRole('button',{name:'Fechar painel rápido',exact:true}).click();
++  await applyPreset('classic', 'top', 'comfortable');
++  await closePresets();
++  await expect(page.locator('.moon-lab-composer')).toBeHidden();
++  await page.screenshot({path:'lab-evidence/preset-classic.png'});
 +  await page.screenshot({path:'lab-evidence/classic.png'});
++
++  await openPresets();
++  await applyPreset('focus', 'left', 'compact');
++  await closePresets();
++  await page.screenshot({path:'lab-evidence/preset-focus.png'});
 +  await page.reload();
-+  await expect(page.locator('.moon-lunar-lab')).toHaveAttribute('data-lab-mode','classic');
-+  await page.getByRole('button', {name:'Configurar barra lateral',exact:true}).click();
-+  await page.getByLabel('Estilo da interface',{exact:true}).selectOption('minimal');
-+  await page.getByRole('button',{name:'Fechar painel rápido',exact:true}).click();
++  await expect(shell).toHaveAttribute('data-lab-mode','focus');
++  await expect(documentRoot).toHaveAttribute('data-moon-tabs','left');
++  await openPresets();
++  await page.getByRole('button', {name:'Desfazer preset',exact:true}).click();
++  await expect(shell).toHaveAttribute('data-lab-mode','classic');
++  await expect(documentRoot).toHaveAttribute('data-moon-tabs','top');
++
++  await applyPreset('gamer', 'top', 'comfortable');
++  await closePresets();
++  await page.screenshot({path:'lab-evidence/preset-gamer.png'});
++  await openPresets();
++  await applyPreset('custom', 'top', 'comfortable');
++  await closePresets();
++  await page.screenshot({path:'lab-evidence/preset-custom.png'});
++  await openPresets();
++  await applyPreset('minimal', 'top', 'compact');
++  await closePresets();
 +  await page.getByRole('button',{name:'Moon AI · prévia',exact:true}).click();
 +  await expect(page.getByText('Seu contexto permanece neste dispositivo.',{exact:false})).toBeVisible();
 +  await page.getByRole('button',{name:'Fechar painel rápido',exact:true}).click();
@@ -397,12 +495,114 @@ index 0000000..664b29c
 +  await page.screenshot({path:'lab-evidence/settings.png'});
 +  console.log(JSON.stringify({title:await page.title(),url:page.url(),shell:await page.locator('.moon-browser-shell').count()}));
 +} finally { await app.close(); }
+diff --git a/scripts/simulate-ui-cohort.mjs b/scripts/simulate-ui-cohort.mjs
+new file mode 100644
+index 0000000..7072f60
+--- /dev/null
++++ b/scripts/simulate-ui-cohort.mjs
+@@ -0,0 +1,96 @@
++/* global console */
++// Deterministic scenario exercise, never telemetry or a longitudinal user study.
++import { mkdir, writeFile, readFile } from 'node:fs/promises';
++import { createHash } from 'node:crypto';
++import { resolve } from 'node:path';
++
++const out=resolve('docs/simulation-100');
++const issues={
++  defaults:{title:'Descoberta das configurações e padrões',status:'hipótese de usabilidade',evidence:'UI01',gap:'não descobrir onde mudar o layout ou como voltar',improve:'Escolha inicial opcional com prévias, configuração rápida e desfazer.'},
++  presets:{title:'Presets reversíveis',status:'implementação com testes automatizados; usabilidade não medida',evidence:'UI02',gap:'um único visual não se adequar ao trabalho',improve:'Oferecer bases distintas e mistura sem apagar configurações.'},
++  sync:{title:'Sincronização entre dispositivos',status:'indisponível nesta edição',evidence:'CAP01',gap:'não ter conta e sincronização de favoritos, histórico e temas',improve:'Definir conta, consentimento, criptografia e escopo de sincronização antes de prometer a função.'},
++  extensions:{title:'Extensões',status:'indisponível nesta edição',evidence:'CAP02',gap:'depender de uma extensão que não pode instalar',improve:'Validar um catálogo pequeno com permissões e compatibilidade antes de ampliar.'},
++  ai:{title:'IA de pesquisa e resumo',status:'indisponível nesta edição',evidence:'CAP03',gap:'a caixa de conversa não executar a tarefa esperada',improve:'Diferenciar pesquisa web de IA e conectar um provedor com consentimento antes de anunciar resumos.'},
++  mcp:{title:'Ferramentas MCP',status:'indisponível nesta edição',evidence:'CAP04',gap:'não conseguir conectar suas ferramentas ao navegador',improve:'Projetar autorização por ferramenta, escopo e registro de ações.'},
++  snapshot:{title:'Captura instantânea',status:'indisponível nesta edição',evidence:'CAP05',gap:'não conseguir capturar e exportar a página pelo botão',improve:'Captura nativa com seleção da área, prévia e salvamento explícito.'},
++  media:{title:'Reprodução multimídia integrada',status:'indisponível nesta edição',evidence:'CAP06',gap:'o painel oferecer atalhos e não um player integrado',improve:'Explicar o comportamento atual e validar sessões/player separadamente.'},
++  passwords:{title:'Senhas, passkeys e autenticação',status:'não homologado nesta pesquisa',evidence:'UNK01',gap:'não ter evidência de compatibilidade com seu fluxo de login',improve:'Matriz de autenticação com contas de teste autorizadas, sem exportar credenciais.'},
++  drm:{title:'Vídeo protegido e chamadas',status:'não homologado nesta pesquisa',evidence:'UNK02',gap:'não saber se codecs, DRM, câmera e compartilhamento atendem seu fluxo',improve:'Homologar fornecedores, licenças, permissões e dispositivos em cenários controlados.'},
++  enterprise:{title:'Ambiente corporativo',status:'não homologado nesta pesquisa',evidence:'UNK03',gap:'não haver confirmação de SSO, proxy, certificados e gestão corporativa',improve:'Homologar em ambiente autorizado; não reduzir proteções para dar compatibilidade.'},
++  access:{title:'Acessibilidade real',status:'não homologado nesta pesquisa',evidence:'UNK04',gap:'não haver validação completa com leitor de tela e tecnologia assistiva',improve:'Testes com pessoas, teclado, escala, alto contraste e leitores de tela.'},
++  performance:{title:'Desempenho prolongado',status:'não homologado nesta pesquisa',evidence:'UNK05',gap:'não haver medições de RAM, bateria e estabilidade para sua carga',improve:'Benchmark repetível por perfil e ensaio prolongado; não atribuir consumo por aparência.'},
++  recovery:{title:'Recuperação e integridade de sessão',status:'não homologado nesta pesquisa',evidence:'UNK06',gap:'depender de retomada após falha ainda sem homologação do pacote',improve:'Interrupção controlada, restauração, migração e comparação de dados em perfis descartáveis.'},
++  trust:{title:'Distribuição e atualização confiáveis',status:'indisponível nesta edição',evidence:'REL01',gap:'precisar de instalador de publicador identificado e atualização homologada',improve:'Assinar pacotes, testar instalação/atualização/remoção e preservar a verificação.'},
++};
++const cohorts=[
++  {name:'Rotina sem configurar',skill:'iniciante',sites:['busca web','Wikipedia','portal de notícias','webmail'],tasks:['ler notícias','consultar uma receita','salvar uma página','consultar clima','pagar uma conta no portal do banco','pesquisar transporte','acompanhar encomenda','ler documentos','usar webmail','comparar produtos'],needs:['defaults','passwords','presets','sync','trust','defaults','passwords','access','presets','recovery']},
++  {name:'Estudo e pesquisa',skill:'intermediário',sites:['Scholar','Wikipedia','biblioteca universitária','editor de documentos'],tasks:['organizar bibliografia','comparar fontes','estudar para prova','anotar aula','produzir revisão','traduzir artigo','consultar acervo','estudar em dois aparelhos','comparar cursos','retomar uma pesquisa longa'],needs:['ai','presets','defaults','snapshot','ai','extensions','passwords','sync','access','recovery']},
++  {name:'Trabalho com sistemas web',skill:'intermediário',sites:['sistema interno de testes','Microsoft 365','CRM de demonstração','webmail'],tasks:['revisar contratos no editor','consultar CRM','fazer reunião','aprovar solicitações de teste','alternar cliente e interno','usar gestão de senhas','conferir painéis','trabalhar com proxy','preparar relatório','retomar tarefas após reinício'],needs:['extensions','enterprise','drm','passwords','presets','extensions','performance','enterprise','sync','recovery']},
++  {name:'Criação e comunicação',skill:'intermediário',sites:['Figma','Canva','YouTube','portfólio de demonstração'],tasks:['reunir referências','revisar layout','capturar aprovação','organizar entregas','ouvir música enquanto cria','publicar rascunho local','pesquisar imagens licenciadas','validar acessibilidade','alternar notebook e desktop','preparar apresentação'],needs:['snapshot','presets','snapshot','sync','media','passwords','ai','access','sync','drm']},
++  {name:'Jogos e entretenimento',skill:'avançado',sites:['Twitch','YouTube','Steam web','catálogo de streaming'],tasks:['assistir transmissão','acompanhar chat','ouvir playlist','comparar jogos','ler guias','assistir filme protegido','fazer chamada com equipe','guardar guias entre máquinas','ver vídeo com baixa RAM','instalar utilitário do navegador'],needs:['drm','presets','media','defaults','extensions','drm','drm','sync','performance','extensions']},
++  {name:'Programação e automação',skill:'avançado',sites:['GitHub','MDN','documentação local','dashboard de testes'],tasks:['comparar documentação','conectar ferramentas locais','investigar biblioteca','revisar PR','separar projetos','automatizar tarefa de demonstração','alternar estações','capturar defeito visual','executar fluxo com passkey','manter cem abas'],needs:['presets','mcp','extensions','ai','presets','mcp','sync','snapshot','passwords','performance']},
++  {name:'Recursos de acessibilidade',skill:'variável',sites:['Wikipedia','webmail','editor de documentos','portal de serviços de teste'],tasks:['navegar só por teclado','usar leitor de tela','ampliar texto em 200%','usar alto contraste','evitar animações','usar controle por voz','evitar alvos pequenos','reduzir fadiga visual','encontrar comando sem mouse','usar leitor e autenticação'],needs:['access','access','access','access','presets','access','access','presets','defaults','passwords']},
++  {name:'Equipamento e rede limitados',skill:'variável',sites:['notícias em texto','documentação local','webmail','aula gravada'],tasks:['trabalhar com 4 GB de RAM','poupar bateria','usar rede intermitente','ler com navegador leve','abrir cinco abas','retomar após desligamento','usar CPU antiga','reproduzir aula','manter dados offline','atualizar em conexão limitada'],needs:['performance','performance','recovery','performance','presets','recovery','performance','drm','sync','trust']},
++  {name:'Privacidade e separação',skill:'avançado',sites:['busca com privacidade','webmail de testes','documentação de permissões','intranet de demonstração'],tasks:['evitar serviços externos','separar dois contextos','rever dados salvos','verificar publicador','avaliar login em dois perfis','controlar conta sincronizada','auditar ação de IA','exportar organização','usar serviço com proxy','limpar sessão temporária'],needs:['presets','passwords','defaults','trust','passwords','sync','mcp','extensions','enterprise','recovery']},
++  {name:'Personalização intensa',skill:'avançado',sites:['galeria local de wallpapers','documentação CSS','GitHub','painel de trabalho'],tasks:['misturar bases visuais','usar wallpaper claro','usar wallpaper escuro','configurar abas à direita','criar visual gamer','alternar foco e trabalho','compartilhar tema','manter três ambientes','usar wallpaper animado','voltar a um visual anterior'],needs:['presets','access','presets','presets','performance','presets','sync','sync','performance','defaults']},
++];
++const palettes=['íris e grafite','azul e ardósia','verde e carvão','âmbar e basalto','rosa e cinza','cinza monocromático','violeta suave','gelo e azul-marinho','vermelho discreto','sépia de baixo brilho'];
++const wallpapers=['nenhum: fundo sólido','gradiente local','paisagem clara local','paisagem escura local','foto abstrata local','ilustração geométrica local','imagem com muito detalhe local','fundo de alto contraste','fotografia pessoal fictícia (não anexada)','wallpaper animado desejado: não homologado'];
++const presets=['minimal','classic','focus','gamer','custom'];
++const supports=['mouse e teclado','somente teclado','zoom 125%','zoom 200%','movimento reduzido','alto contraste','mouse com precisão limitada','escala do sistema 150%','duas janelas lado a lado','leitor de tela'];
++const tradeoffs=['mais espaço útil para o conteúdo','menos ícones competindo por atenção','abas agrupadas por tarefa','atalhos próximos ao trabalho','liberdade de cores','wallpaper sem perder legibilidade','voltar ao clássico','escolher serviços opcionais','manter um visual sóbrio','alternar rapidamente o nível de foco'];
++const positions=['abas no topo; lateral esquerda','abas à esquerda; lateral direita','abas à direita; lateral esquerda','abas no topo; lateral recolhível','abas à esquerda; barra discreta'];
++const participant=[];
++for(let c=0;c<cohorts.length;c++)for(let v=0;v<10;v++){
++  const n=c*10+v+1, id=`P${String(n).padStart(3,'0')}`, group=cohorts[c];
++  const need=group.needs[v], issue=issues[need];
++  const novice=(group.skill==='iniciante'||(group.skill==='variável'&&v%3===0));
++  const essential=(v+c)%3!==0;
++  const unknown=issue.status.startsWith('não homologado');
++  const missing=issue.status.startsWith('indisponível');
++  const status=unknown?'indeterminado':missing&&essential?'abandono hipotético':missing?'uso secundário hipotético':'continuidade hipotética';
++  const exit= status==='abandono hipotético'?[7,14,30,45][(v+c)%4]:null;
++  const desired=presets[(c+v)%presets.length];const actual=novice?'minimal':desired;
++  const likes=[tradeoffs[(c+v)%10],tradeoffs[(c*3+v+4)%10]];
++  const task=group.tasks[v];
++  const learning=novice?'Aceita o padrão sem descobrir o seletor. A disponibilidade de presets não resolve sozinha a descoberta.':'Abre o painel rápido, escolhe uma base e usa o Studio para ajustar os detalhes.';
++  const friction=novice?'Fricção prevista: não saber onde encontrar ou reverter mudanças.':`Fricção prevista: conciliar ${positions[(c+v)%5]} com o tamanho útil do conteúdo.`;
++  const emotional=missing?`Frustração roteirizada ao ${task}: ${issue.gap}.`:unknown?`Receio roteirizado: adotar como padrão depende de verificar ${issue.title.toLowerCase()}.`:`Alívio roteirizado com ${likes[0]}, mas ${novice?'a descoberta continua difícil':'não quer perder a própria mistura ao trocar de preset'}.`;
++  const description=`${id}: ${group.name}, objetivo específico de ${task}. ${novice?'Pouca disposição para configurar.':'Disposição para ajustar o visual.'} ${essential?'Requisito principal inegociável.':'Aceita alternativa externa temporária.'}`;
++  participant.push({id,persona_ficticia:true,coorte:group.name,descricao:description,objetivo:task,
++    habilidade:novice?'iniciante; não descobre configurações sem ajuda':group.skill,
++    ambiente:{sistema:'Windows 11 hipotético',hardware:['4 GB / CPU antiga','8 GB / notebook integrado','16 GB / desktop intermediário','32 GB / estação de trabalho'][(c+v)%4],resolucao:['1366×768','1920×1080','2560×1440','1280×800'][(c*2+v)%4],abas:novice?3+v:[12,24,48,80,100][(c+v)%5],apoio:supports[(c+v)%10]},
++    visual:{base_desejada:desired,base_no_roteiro:actual,posicoes:novice?'padrão sem alterações':positions[(c+v)%5],wallpaper:`${wallpapers[v]} (referência fictícia exclusiva ${id}; nenhum arquivo pessoal utilizado)`,paleta:novice?'paleta padrão':palettes[(c*3+v)%10],densidade:['compacta','equilibrada','confortável'][(c+v)%3],mudanca_planejada:`Mês 2: ${novice?'mantém o padrão; só mudaria com orientação':`testa ${presets[(c+v+1)%5]} e verifica retorno sem perder wallpaper`}.`},
++    sites_previstos:group.sites,sites_acessados_realmente:[],requisito_principal:need,inegociavel:essential,evidencias:[issue.evidence,'LAB00'],
++    gosta_muito:likes,detesta_no_roteiro:[friction,missing?`Recorrer a outro navegador para ${task}.`:unknown?`Tomar uma decisão de migração sem comprovar ${issue.title.toLowerCase()}.`:'Sentir que precisa recomeçar a personalização após mudar de estilo.'],sente_falta:[issue.gap,novice?'orientação visível para começar e desfazer':'prévia da mudança e garantia de preservar detalhes'],
++    meses:[
++      {mes:1,dias:'1–30',jornada:`Objetivo: ${task}. ${learning} ${exit&&exit<=30?`O roteiro prevê interrupção no dia ${exit} se a lacuna inegociável permanecer.`:unknown?'Decisão suspensa: exige prova funcional antes de migrar.':'Avalia as rotinas básicas sob a premissa online.'}`},
++      {mes:2,dias:'31–60',jornada:exit&&exit<=30?'Já interrompeu o uso principal no roteiro; mantém apenas a possibilidade de retestar após correção.':exit?`Interrompe no dia ${exit} se ${issue.title.toLowerCase()} não atender ao requisito.`:unknown?`Mantém o navegador anterior como referência e testa ${issue.title.toLowerCase()} em ambiente autorizado; resultado não especificado.`:`${novice?'Mantém a interface padrão e procura ajuda para seu objetivo.':'Troca wallpaper e layout; compara a reversão com a configuração anterior.'} ${issue.gap} permanece como questão.`},
++      {mes:3,dias:'61–90',jornada:exit?'Não é usuário padrão no dia 90 deste roteiro; retornaria somente após demonstração do requisito corrigido.':unknown?'Nenhuma retenção pode ser concluída: ainda faltam resultados dos testes essenciais.':missing?'Usa como navegador secundário e mantém outro para a função ausente.':`Continua apenas sob as premissas de compatibilidade básica e estabilidade; ${novice?'a aparência padrão decide a experiência':'a liberdade de personalização mantém interesse'}.`}
++    ],
++    cenario_a_lab_atual:{veredito:'inviável como navegador padrão online',motivo:'A política da edição de laboratório cancela navegação web. É um bloqueio funcional de teste, não rejeição estética.',evidencia:'LAB00'},
++    cenario_b_online_hipotetico:{status,dia_saida_roteirizado:exit,motivo:issue.gap,reacao_roteirizada:emotional,criterio_retorno:issue.improve},
++    teste_para_refutar:`Observar uma pessoa com esse objetivo tentando ${task}; medir conclusão, erros e capacidade de desfazer. ${issue.improve} ${unknown?'Não presumir aprovação nem falha da capacidade não homologada.':''}`,
++  });
++}
++if(participant.length!==100||new Set(participant.map(p=>p.id)).size!==100||participant.some(p=>p.meses.length!==3))throw Error('Invalid cohort');
++const counts={};for(const p of participant)counts[p.cenario_b_online_hipotetico.status]=(counts[p.cenario_b_online_hipotetico.status]||0)+1;
++const ranking=Object.entries(issues).map(([id,issue])=>({id,...issue,perfis:participant.filter(p=>p.requisito_principal===id).map(p=>p.id)})).sort((a,b)=>b.perfis.length-a.perfis.length);
++const sensitivity=[{cenario:'Regras atuais',counts},...['sync','extensions','ai'].map(feature=>{
++  const alt={};for(const p of participant){const state=p.requisito_principal===feature?'continuidade hipotética':p.cenario_b_online_hipotetico.status;alt[state]=(alt[state]||0)+1;}
++  return{cenario:`Supondo ${issues[feature].title} resolvido e aceito`,counts:alt,limite:'Mudança mecânica das regras. Não é previsão de ganho de retenção; pode haver outros bloqueios não modelados.'};
++})];
++const evidenceFiles={LAB00:'apps/desktop/electron/main/main.ts',UI01:'ui/lab/lab-chrome.ts',UI02:'ui/lab/lab-presets.ts',CAP01:'docs/UI-LAB-R2.md',CAP02:'config/feature-flags.ts',CAP03:'config/feature-flags.ts',CAP04:'docs/UI-LAB-R2.md',CAP05:'docs/UI-LAB-R2.md',CAP06:'ui/lab/lab-chrome.ts',UNK01:'docs/releases/next-update-readiness-2026-11-27.md',UNK02:'docs/releases/next-update-readiness-2026-11-27.md',UNK03:'docs/UI-LAB-R2.md',UNK04:'docs/UI-LAB-R2.md',UNK05:'docs/releases/next-update-readiness-2026-11-27.md',UNK06:'docs/releases/next-update-readiness-2026-11-27.md',REL01:'docs/LUNAR-LAB-HANDOFF.md'};
++const provenance=[];
++for(const [id,path]of Object.entries(evidenceFiles)){try{const bytes=await readFile(path);provenance.push({id,path,sha256:createHash('sha256').update(bytes).digest('hex'),limite:id.startsWith('UNK')?'ausência de homologação nesta pesquisa; não é prova de defeito':'fonte local; comportamento só confirmado onde há teste real citado'});}catch{provenance.push({id,path,status:'pendente: arquivo ainda não encontrado; não promover capacidade a verificada'});}}
++const method={tipo:'EXERCÍCIO SINTÉTICO, NÃO PESQUISA COM USUÁRIOS',data:'2026-11-30',amostra:'100 personas fictícias intencionais; 10 contextos × 10 objetivos. Sem representatividade estatística.',execucao:'Script determinístico local, sem acessar sites, criar contas, chamar modelos ou executar três meses de navegação.',versao:'Lab3 0.6.0-alpha.8.lab.3; capacidades e limites do código local, sem observação de usuários. Reexecutar para atualizar hashes quando o código mudar.',premissas:{A:'Edição offline literal: todos os 100 roteiros ficam bloqueados para navegação padrão desde o primeiro acesso web.',B:'Hipótese contrafactual: restrição offline removida e navegação básica disponível; todas as outras lacunas e incertezas permanecem.'},regra:'Necessidade não homologada → indeterminado. Função indisponível e inegociável → saída hipotética em data roteirizada. Função indisponível tolerada → uso secundário. Demais → continuidade condicional.',datas:'Dias 7/14/30/45 escolhidos para variar os roteiros; não estimativas de tempo até abandono.',limites:['Nenhum sentimento é relato real. As reações são texto roteirizado.','Nenhuma estatística é previsão comercial, satisfação, NPS ou retenção.','Não há medição de RAM, CPU, bateria, crashes, latência, DRM, SSO ou passkeys.','O foco de cada persona em uma necessidade principal reduz a complexidade e pode subestimar múltiplos bloqueios.','A conclusão sobre bloqueio offline domina A e não permite comparar estéticas.','Os presets novos não têm eficácia de usabilidade comprovada por existirem no código.']};
++await mkdir(resolve(out,'personas'),{recursive:true});
++const markdown=p=>`# ${p.id} — ${p.coorte}\n\n> Persona fictícia e julgamento roteirizado. Não é depoimento de uma pessoa nem uso real por 90 dias.\n\n${p.descricao}\n\n## Configuração e contexto\n\n- Ambiente: ${p.ambiente.hardware}; ${p.ambiente.resolucao}; ${p.ambiente.abas} abas; ${p.ambiente.apoio}.\n- Habilidade: ${p.habilidade}.\n- Visual desejado: ${p.visual.base_desejada}; efetivo no roteiro: ${p.visual.base_no_roteiro}.\n- Organização: ${p.visual.posicoes}; densidade ${p.visual.densidade}.\n- Wallpaper: ${p.visual.wallpaper}; cores ${p.visual.paleta}.\n- Sites previstos, não acessados: ${p.sites_previstos.join(', ')}.\n- Necessidade: ${issues[p.requisito_principal].title}; ${p.inegociavel?'inegociável':'aceita alternativa temporária'}.\n\n## Três meses roteirizados\n\n${p.meses.map(m=>`### Mês ${m.mes} — dias ${m.dias}\n\n${m.jornada}`).join('\n\n')}\n\n## Julgamento individual fictício\n\n- Gostaria muito: ${p.gosta_muito.join('; ')}.\n- Detestaria: ${p.detesta_no_roteiro.join(' ')}\n- Sentiria falta: ${p.sente_falta.join('; ')}.\n- Edição offline real: ${p.cenario_a_lab_atual.veredito}. ${p.cenario_a_lab_atual.motivo}\n- Cenário online hipotético: **${p.cenario_b_online_hipotetico.status}**${p.cenario_b_online_hipotetico.dia_saida_roteirizado?` no dia roteirizado ${p.cenario_b_online_hipotetico.dia_saida_roteirizado}`:''}.\n- Motivo: ${p.cenario_b_online_hipotetico.motivo}.\n- Condição para voltar: ${p.cenario_b_online_hipotetico.criterio_retorno}\n- Evidência de capacidade/limite, não de emoção: ${p.evidencias.join(', ')}.\n\n## Como validar ou refutar\n\n${p.teste_para_refutar}\n`;
++for(const p of participant)await writeFile(resolve(out,'personas',`${p.id}.md`),markdown(p),'utf8');
++const report=`# Moon: 100 jornadas sintéticas de 90 dias\n\n> Não houve 100 usuários nem três meses de observação. Isto é um exercício de cenários para preparar testes e decisões. Todos os sentimentos e abandonos são hipóteses roteirizadas.\n\n## Método e limites\n\n${JSON.stringify(method,null,2)}\n\n## Dois cenários que não podem ser confundidos\n\nA edição offline é inadequada como navegador padrão online por construção: 100/100 roteiros exigem web e esbarram nessa política. Isso não mede aceitação de design.\n\nO cenário B remove SOMENTE esse bloqueio e assume navegação básica disponível. Extensões, IA, conta, captura e demais lacunas não passam a existir. Autenticação, acessibilidade, estabilidade e desempenho não homologados mantêm veredito indeterminado.\n\n## Distribuição das regras, não retenção prevista\n\n${Object.entries(counts).map(([k,v])=>`- ${k}: ${v} roteiros.`).join('\n')}\n\nA composição foi definida por nós. Frequências abaixo indicam cobertura de cenários, não prevalência entre consumidores. Não usar essas contagens para calcular taxa comercial de abandono ou priorizar por popularidade.\n\n## Necessidades cobertas\n\n| Questão | Estado da evidência | Perfis desenhados | Fonte |\n|---|---|---:|---|\n${ranking.map(r=>`| ${r.title} | ${r.status} | ${r.perfis.length} | ${r.evidence} |`).join('\n')}\n\n## Sensibilidade das regras\n\n\`\`\`json\n${JSON.stringify(sensitivity,null,2)}\n\`\`\`\n\nA variação acima só demonstra dependência dos resultados das suposições. Não estima impacto de implementar nenhuma funcionalidade. Mesmo com uma necessidade atendida, outros problemas podem impedir adoção.\n\n## Veredito de produto\n\n1. Presets resolvem diferenças de preferência; não resolvem descoberta, acessibilidade nem perda de configuração. Uma pessoa que não acha o seletor continua no padrão. Priorizar nomes claros, prévias e desfazer.\n2. Não oferecer a edição offline como navegador padrão de uso diário. Validar a navegação online em uma edição separada antes de avaliar adoção.\n3. Antes de novas promessas de IA: consolidar distribuição confiável, instalação, atualização, recuperação e compatibilidade. Uma função ausente deve ser apresentada como ausente.\n4. Preservar escolhas: trocar base não deve apagar wallpaper, fontes, cores, serviços e organização pessoal. O modo personalizado precisa permitir mistura e retorno.\n5. Testar jornadas de teclado, zoom, alto contraste e leitor de tela. Minimalismo que esconde comandos pode criar barreiras.\n6. Autenticação, extensões essenciais, sincronização e serviços multimídia exigem homologação própria. O mapa de abas e os atalhos não substituem essas capacidades.\n7. Validar performance por carga real e hardware. Efeitos gráficos podem custar recursos, mas este exercício não mediu custo algum.\n\n## Backlog acionável\n\n| Prioridade | Ação | Aceitação / teste |\n|---|---|---|\n| P0 | Separar apresentação do laboratório de uso diário | Aviso offline antes da primeira navegação; nenhum texto promete ser navegador padrão homologado. |\n| P0 | Homologar distribuição e recuperação | Assinatura, instalação/remoção, upgrade e interrupção com perfil descartável; evidência reproduzível. |\n| P1 | Presets reversíveis e mistura | Testar todas as transições de base, reinício e desfazer preservando wallpaper e preferências. |\n| P1 | Descoberta e acessibilidade | Pessoas completam mudança de layout e retorno; testar teclado, 200%, contraste e leitor. |\n| P1 | Compatibilidade crítica | Matriz de login, vídeo, chamadas, downloads e importação em contas de teste autorizadas. |\n| P1 | Ensaios de recursos | Baseline repetido em hardware limitado e carga prolongada; sem números presumidos. |\n| P2 | Capacidade prioritária validada com pessoas | Escolher entre extensões, sync, captura e IA após entrevistas e observação de tarefas; não por contagem sintética. |\n| P3 | MCP e ecossistema avançado | Permissões determinísticas, isolamento, consentimento e logs antes da execução. |\n\n## Próxima pesquisa real\n\nRecrutar voluntários com objetivos variados, obter consentimento e usar perfis fictícios. Rodada inicial de 8–12 pessoas observa tarefas: configurar um visual, desfazer, encontrar aba, trocar wallpaper e reconhecer recursos indisponíveis. Depois, piloto opt-in de 2–4 semanas registra conclusão, erros, confiança e desistências relatadas, minimizando telemetria. Esse piloto não representa três meses; ampliar o estudo somente após estabilidade. Comparar ordem dos presets e versões para evitar viés. Não subir dados privados ao AI-Brain sem autorização.\n\n## Índice dos 100 julgamentos\n\n| ID | Contexto | Objetivo | Veredito B hipotético |\n|---|---|---|---|\n${participant.map(p=>`| [${p.id}](personas/${p.id}.md) | ${p.coorte} | ${p.objetivo} | ${p.cenario_b_online_hipotetico.status} |`).join('\n')}\n\n## Fontes locais e hashes\n\n\`\`\`json\n${JSON.stringify(provenance,null,2)}\n\`\`\`\n`;
++await writeFile(resolve(out,'00-RELATORIO.md'),report,'utf8');
++await writeFile(resolve(out,'coorte.json'),JSON.stringify({method,counts,sensitivity,provenance,issues,participant},null,2)+'\n','utf8');
++const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
++const cards=participant.map(p=>`<details data-search="${esc(`${p.id} ${p.coorte} ${p.objetivo} ${issues[p.requisito_principal].title} ${p.cenario_b_online_hipotetico.status} ${p.visual.base_desejada}`.toLowerCase())}"><summary><strong>${p.id}</strong> ${esc(p.coorte)} — ${esc(p.objetivo)} <span>${esc(p.cenario_b_online_hipotetico.status)}</span></summary><article><p><b>Persona fictícia.</b> ${esc(p.descricao)}</p><p>${esc(p.ambiente.hardware)}; ${esc(p.ambiente.resolucao)}; ${p.ambiente.abas} abas; ${esc(p.ambiente.apoio)}.</p><p>Visual desejado: ${esc(p.visual.base_desejada)}; no roteiro: ${esc(p.visual.base_no_roteiro)}. ${esc(p.visual.posicoes)}. Wallpaper: ${esc(p.visual.wallpaper)}; paleta: ${esc(p.visual.paleta)}.</p>${p.meses.map(m=>`<h3>Mês ${m.mes}</h3><p>${esc(m.jornada)}</p>`).join('')}<h3>Julgamento roteirizado</h3><p><b>Gostaria:</b> ${esc(p.gosta_muito.join('; '))}.</p><p><b>Detestaria:</b> ${esc(p.detesta_no_roteiro.join(' '))}</p><p><b>Falta:</b> ${esc(p.sente_falta.join('; '))}.</p><p><b>Saída:</b> ${p.cenario_b_online_hipotetico.dia_saida_roteirizado?`dia ${p.cenario_b_online_hipotetico.dia_saida_roteirizado}, data arbitrária do roteiro`:'não atribuída; ver condição do cenário'}.</p><p><b>Para voltar:</b> ${esc(p.cenario_b_online_hipotetico.criterio_retorno)}</p><p><b>Refutar:</b> ${esc(p.teste_para_refutar)}</p><p>Fontes: ${esc(p.evidencias.join(', '))}; não são fontes de opiniões reais.</p></article></details>`).join('\n');
++await writeFile(resolve(out,'painel.html'),`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Moon · 100 cenários sintéticos</title><style>body{font:16px/1.6 system-ui,sans-serif;background:#11141c;color:#edf0f6;max-width:1100px;margin:40px auto;padding:0 24px}h1{font-size:clamp(26px,5vw,44px);line-height:1.1}header p{max-width:85ch}.notice{border-left:4px solid #bcabff;padding:16px;background:#202431}input{font:inherit;width:100%;box-sizing:border-box;background:#202431;color:inherit;border:1px solid #8d93a0;border-radius:8px;padding:14px;margin:18px 0}details{border-top:1px solid #495160;padding:14px 0}summary{cursor:pointer}summary span{display:block;color:#c8bafa;font-size:14px;margin-left:48px}article{padding:8px 18px;max-width:90ch}h3{font-size:18px;margin-bottom:8px}b,strong{color:#f7f7ff}:focus-visible{outline:3px solid #c5b5ff;outline-offset:4px}[hidden]{display:none!important}</style><header><h1>100 formas de encontrar os limites do Moon</h1><p class="notice"><strong>Exercício sintético.</strong> Não houve 100 pessoas nem três meses de uso real. Personas, emoções, continuidade e saídas são roteiros hipotéticos. Não representam satisfação ou retenção medida.</p><p>Cenário A: a edição offline não serve para navegação padrão online. Cenário B: remove-se hipoteticamente essa restrição, mantendo lacunas e capacidades não homologadas. Resultados dependem das regras escolhidas.</p><p>${Object.entries(counts).map(([k,v])=>`${esc(k)}: ${v}`).join(' · ')}. São contagens dos roteiros, sem representatividade.</p><label for="q">Filtrar por perfil, necessidade, base ou veredito hipotético</label><input id="q" type="search" placeholder="Ex.: iniciante, gamer, indeterminado, P048"><p id="count" aria-live="polite">100 cenários</p></header><main>${cards}</main><script>const q=document.getElementById('q'),rows=[...document.querySelectorAll('details')];q.addEventListener('input',()=>{const terms=q.value.toLocaleLowerCase('pt-BR').trim().split(/\\s+/).filter(Boolean);let count=0;for(const r of rows){r.hidden=!terms.every(t=>r.dataset.search.includes(t));if(!r.hidden)count++;}document.getElementById('count').textContent=count+' cenários';});</script></html>`,'utf8');
++console.log(JSON.stringify({personas:participant.length,counts,files:103,out,method:'deterministic synthetic scenario exercise; no real user study'}));
 diff --git a/tests/unit/lab-chrome.test.ts b/tests/unit/lab-chrome.test.ts
 new file mode 100644
-index 0000000..d5abe93
+index 0000000..ac3ead3
 --- /dev/null
 +++ b/tests/unit/lab-chrome.test.ts
-@@ -0,0 +1,28 @@
+@@ -0,0 +1,54 @@
 +// @vitest-environment happy-dom
 +import { afterEach, expect, it, vi } from 'vitest';
 +import { installLabChrome } from '../../ui/lab/lab-chrome.js';
@@ -411,26 +611,134 @@ index 0000000..d5abe93
 +function mount(){
 +  const root=document.createElement('div');const rail=document.createElement('aside');const toolbar=document.createElement('div');const home=document.createElement('main');root.append(rail,toolbar,home);document.body.append(root);
 +  const navigate=vi.fn();const contentVisible=vi.fn(async()=>{});
-+  installLabChrome({root,rail,toolbar,home,navigate,contentVisible,settings:vi.fn(),tabs:()=>[{id:'one',title:'Minha aba',url:'moon://newtab'}],activate:vi.fn(),railControls:new Map()});
++  installLabChrome({root,rail,toolbar,home,navigate,contentVisible,settings:vi.fn(),tabs:()=>[{id:'one',title:'Minha aba',url:'moon://newtab'}],activate:vi.fn(),railControls:new Map(),presetLayout:{apply:vi.fn(async()=>null),undo:vi.fn(async()=>{})}});
 +  return {root,navigate,contentVisible};
 +}
 +async function quick(root:HTMLElement){(root.querySelector('[aria-label="Configurar barra lateral"]') as HTMLButtonElement).click();await vi.waitFor(()=>expect(root.querySelector('[role="dialog"]')).not.toBeNull());}
-+it('defaults to minimal and persists a reversible classic choice',async()=>{
-+  const {root}=mount();expect(root.dataset.labMode).toBe('minimal');await quick(root);
-+  const select=root.querySelector('select')!;select.value='classic';select.dispatchEvent(new Event('change'));
-+  expect(root.dataset.labMode).toBe('classic');expect(JSON.parse(localStorage.getItem('moon:lab:chrome:v2')!).mode).toBe('classic');
-+  select.value='minimal';select.dispatchEvent(new Event('change'));expect(root.dataset.labMode).toBe('minimal');
++it('defaults to Minimal and persists an explicit, reversible preset choice',async()=>{
++  const {root}=mount();
++  expect(root.dataset.labMode).toBe('minimal');
++  await quick(root);
++  const select=root.querySelector('select')!;
++  const apply=root.querySelector<HTMLButtonElement>('[aria-label="Aplicar preset"]')!;
++  const undo=root.querySelector<HTMLButtonElement>('[aria-label="Desfazer preset"]')!;
++  expect([...select.options].map(option=>option.value)).toEqual(['minimal','classic','focus','gamer','custom']);
++  select.value='classic';select.dispatchEvent(new Event('change'));
++  expect(root.dataset.labMode).toBe('minimal');
++  apply.click();
++  await vi.waitFor(()=>expect(root.dataset.labMode).toBe('classic'));
++  expect(JSON.parse(localStorage.getItem('moon:lab:chrome:v3')!).mode).toBe('classic');
++  const reloaded=mount().root;
++  expect(reloaded.dataset.labMode).toBe('classic');
++  undo.click();
++  await vi.waitFor(()=>expect(root.dataset.labMode).toBe('minimal'));
++});
++it('reads v2 preferences without resetting the active profile',async()=>{
++  const legacy={mode:'classic',enabled:['music'],custom:'https://example.test/',hiddenTools:[]};
++  localStorage.setItem('moon:lab:chrome:v2',JSON.stringify(legacy));
++  const {root}=mount();
++  expect(root.dataset.labMode).toBe('classic');
++  expect(root.querySelector('[aria-label="ChatGPT"]')).toBeNull();
++  expect(root.querySelector('[aria-label="Meu site"]')).not.toBeNull();
++  await quick(root);
++  const select=root.querySelector('select')!;
++  select.value='custom';select.dispatchEvent(new Event('change'));
++  root.querySelector<HTMLButtonElement>('[aria-label="Aplicar preset"]')!.click();
++  await vi.waitFor(()=>expect(root.dataset.labMode).toBe('custom'));
++  expect(JSON.parse(localStorage.getItem('moon:lab:chrome:v3')!)).toMatchObject({...legacy,mode:'custom'});
++  expect(JSON.parse(localStorage.getItem('moon:lab:chrome:v2')!)).toEqual(legacy);
 +});
 +it('rejects script URLs and credentials without navigating',async()=>{
 +  const {root,navigate}=mount();await quick(root);const input=root.querySelector('input[type=url]') as HTMLInputElement;const form=input.closest('form')!;
 +  for(const value of ['javascript:alert(1)','https://user:password@example.com']){input.value=value;form.dispatchEvent(new Event('submit',{cancelable:true}));expect(root.textContent).toContain('sem credenciais');}
-+  expect(navigate).not.toHaveBeenCalled();expect(localStorage.getItem('moon:lab:chrome:v2')).toBeNull();
++  expect(navigate).not.toHaveBeenCalled();expect(localStorage.getItem('moon:lab:chrome:v3')).toBeNull();
 +});
 +it('never presents placeholder AI as a completed request',async()=>{
 +  const {root,navigate,contentVisible}=mount();(root.querySelector('[aria-label="Moon AI · prévia"]') as HTMLButtonElement).click();await vi.waitFor(()=>expect(root.querySelector('[role="dialog"]')).not.toBeNull());
 +  expect(root.textContent).toContain('ainda não estão disponíveis');expect(contentVisible).toHaveBeenCalledWith(false);expect(navigate).not.toHaveBeenCalled();
 +});
+diff --git a/tests/unit/lab-presets.test.ts b/tests/unit/lab-presets.test.ts
+new file mode 100644
+index 0000000..f38c473
+--- /dev/null
++++ b/tests/unit/lab-presets.test.ts
+@@ -0,0 +1,76 @@
++// @vitest-environment happy-dom
++import { afterEach, expect, it, vi } from "vitest";
++import { CustomizationStore } from "../../ui/customization/customization-store.js";
++import { createLabPresetLayout } from "../../ui/lab/lab-presets.js";
 +
++afterEach(() => localStorage.clear());
++
++it("commits a layout-only preset and preserves manual changes on undo", async () => {
++  const commit = vi.fn(async document => document);
++  const store = CustomizationStore.load(localStorage, commit);
++  expect(store.set("appearance.wallpaper.opacity", 0.67)).toBe(true);
++  expect(store.set("appearance.colors.accent", "#6aa9e4")).toBe(true);
++  expect(store.set("layout.sidebar.width", 84)).toBe(true);
++  const before = store.config;
++
++  const controller = createLabPresetLayout(store, () => true);
++  const diff = await controller.apply("focus");
++
++  expect(diff).toEqual({ scope: "global", before: { density: "compact", tabs: "top" }, after: { density: "compact", tabs: "left" } });
++  expect(store.config.appearance).toEqual(before.appearance);
++  expect(store.config.home).toEqual(before.home);
++  expect(store.config.layout.sidebar).toEqual(before.layout.sidebar);
++  expect(commit).toHaveBeenCalledTimes(1);
++
++  const reloaded = CustomizationStore.load(localStorage, commit);
++  expect(reloaded.config.layout.tabs.position).toBe("left");
++  expect(reloaded.set("layout.density", "touch")).toBe(true);
++  await createLabPresetLayout(reloaded, () => true).undo(diff!);
++  expect(reloaded.config.layout.tabs.position).toBe("top");
++  expect(reloaded.config.layout.density).toBe("touch");
++  expect(reloaded.config.appearance).toEqual(before.appearance);
++});
++
++it("adds no changes during startup or when switching to Custom", async () => {
++  const commit = vi.fn(async document => document);
++  const store = CustomizationStore.load(localStorage, commit);
++  expect(store.set("layout.tabs.position", "right")).toBe(true);
++  const before = store.document;
++  const controller = createLabPresetLayout(store, () => false);
++
++  expect(store.document).toEqual(before);
++  await expect(controller.apply("custom")).resolves.toBeNull();
++  await expect(controller.apply("focus")).rejects.toThrow("carregamento");
++  expect(store.document).toEqual(before);
++  expect(commit).not.toHaveBeenCalled();
++});
++
++it("does not overwrite an active Studio draft or leave a failed commit applied", async () => {
++  const store = CustomizationStore.load(localStorage, async () => { throw new Error("Falha ao gravar"); });
++  const before = store.document;
++  const controller = createLabPresetLayout(store, () => true);
++  store.beginPreview();
++  expect(store.set("layout.tabs.position", "right")).toBe(true);
++  await expect(controller.apply("focus")).rejects.toThrow("Moon Studio");
++  expect(store.config.layout.tabs.position).toBe("right");
++  store.cancelPreview();
++
++  await expect(controller.apply("focus")).rejects.toThrow("Falha ao gravar");
++  expect(store.document).toEqual(before);
++  expect(store.previewing).toBe(false);
++});
++
++it("restricts workspace undo to the original scope", async () => {
++  const store = CustomizationStore.load(localStorage);
++  store.setWorkspace("first");
++  store.setScope("workspace");
++  const controller = createLabPresetLayout(store, () => true);
++  const diff = await controller.apply("focus");
++
++  store.setWorkspace("second");
++  await expect(controller.undo(diff!)).rejects.toThrow("escopo");
++  expect(store.config.layout.tabs.position).toBe("top");
++  store.setWorkspace("first");
++  await controller.undo(diff!);
++  expect(store.config.layout.tabs.position).toBe("top");
++});
 diff --git a/tests/unit/update-checker.test.ts b/tests/unit/update-checker.test.ts
 index ed3dfd6..4b4e72c 100644
 --- a/tests/unit/update-checker.test.ts
@@ -529,16 +837,25 @@ index 0000000..893659d
 +  });
 +});
 diff --git a/ui/browser-shell.ts b/ui/browser-shell.ts
-index f2473d7..b4d99b4 100644
+index f2473d7..ce722e5 100644
 --- a/ui/browser-shell.ts
 +++ b/ui/browser-shell.ts
-@@ -1,4 +1,5 @@
+@@ -1,4 +1,6 @@
  import { PrivacyPanel } from "./privacy/privacy-panel.js";
 +import { installLabChrome } from "./lab/lab-chrome.js";
++import { createLabPresetLayout } from "./lab/lab-presets.js";
  import { ResourcesPanel, RESOURCE_SIDEBAR_KEY } from "./resources/resources-panel.js";
  import { DownloadShelf } from "./downloads/download-shelf.js";
  import type { NativeUpdateState } from "../packages/ipc/native-update-contract.js";
-@@ -177,6 +178,7 @@ class BrowserShell {
+@@ -163,6 +165,7 @@ class BrowserShell {
+   #openDrawer: Drawer | undefined;
+   #settings: HTMLElement | undefined;
+   #settingsCenter: CustomizationCenter | undefined;
++  #labCustomizationReady = false;
+   #settingsReturnHome = true;
+   #settingsClosing = false;
+   #settingsOpening = false;
+@@ -177,6 +180,7 @@ class BrowserShell {
    #resizeObserver: ResizeObserver | undefined;
  
    constructor(readonly container: HTMLElement) {
@@ -546,17 +863,40 @@ index f2473d7..b4d99b4 100644
      this.#researchPanel = new ResearchPanel({ bridge: this.#bridge, context: () => ({ workspaceId: this.#workspaceId, private: this.#windowPrivate || this.#windowGuest, tabs: [...this.#tabs.values()] }), saveNote: async (title, markdown, url) => {
        const saved = await this.#mutateProfileData({ type: "note:save", value: { id: `note-${crypto.randomUUID()}`, kind: "note", title, content: markdown, format: "markdown", pinned: false, favorite: false, tags: ["pesquisa"], workspaceId: this.#workspaceId, ...(url ? { sourceUrl: url } : {}) }, expectedRevision: 0 });
        if (saved) await this.#reloadProfileData(); return saved;
-@@ -326,6 +328,10 @@ class BrowserShell {
+@@ -205,6 +209,7 @@ class BrowserShell {
+       if (legacyRaw) { try { migrationSource = JSON.parse(legacyRaw) as unknown; } catch { /* the validated local V4 recovery remains the safe source */ } }
+       const canonical = await this.#bridge.loadCustomization(migrationSource);
+       this.#customization.useCanonical(canonical, document => this.#bridge!.commitCustomization(document));
++      this.#labCustomizationReady = true;
+       this.#focus = new FocusSessionController(document.documentElement, context.private ? undefined : localStorage, message => this.#flash(message));
+       this.#focus.subscribe(() => this.#renderFocusIndicator());
+       await this.#migrateLegacyProfile();
+@@ -326,6 +331,11 @@ class BrowserShell {
      const content = el("div", "moon-content"); this.#renderHomeShortcuts(); this.#stage.append(this.#home, this.#viewport, this.#status); content.append(this.#stage);
      this.#zenExit.append(el("span", "", "Sair do Foco")); this.#zenExit.hidden = true; this.#zenExit.addEventListener("click", () => this.#focus?.end());
      main.append(tabsBar, this.#toolbar.element, this.#workspaceBar.element, content, this.#downloadShelf.element); shell.append(this.#chromeWallpaper, rail, this.#drawer, main); this.container.replaceChildren(shell, this.#zenExit);
 +    installLabChrome({root:this.container, rail, toolbar:this.#toolbar.accessories, home:this.#home,
 +      navigate:url=>{void this.#navigate(url);}, settings:()=>{void this.#openSettings();},
 +      contentVisible:visible=>this.#bridge?.setContentVisible(visible && !this.#settings) ?? Promise.resolve(),
-+      tabs:()=>[...this.#tabs.values()], activate:id=>{void this.#activate(id);}, railControls:this.#rail, workspaces:()=>this.#workspaces});
++      tabs:()=>[...this.#tabs.values()], activate:id=>{void this.#activate(id);}, railControls:this.#rail, workspaces:()=>this.#workspaces,
++      presetLayout:createLabPresetLayout(this.#customization,()=>!this.#bridge || this.#labCustomizationReady)});
      this.#renderAdblock();
    }
  
+@@ -940,7 +950,12 @@ class BrowserShell {
+       else if (mod && event.shiftKey && key === "w") { event.preventDefault(); this.#toggleDrawer("workspaces"); }
+       else if (mod && event.shiftKey && key === "n") { event.preventDefault(); void this.#bridge?.createPrivateWindow(); }
+       else if (mod && key === "l") { event.preventDefault(); this.#toolbar.focusOmnibox(); }
+-      else if (mod && key === "k") { event.preventDefault(); this.#homeView.focusSearch(); }
++      else if (mod && key === "k") {
++        event.preventDefault();
++        const composer = this.#home.querySelector<HTMLTextAreaElement>(".moon-lab-composer textarea");
++        if (composer?.getClientRects().length) composer.focus();
++        else this.#homeView.focusSearch();
++      }
+       else if (mod && key === "t") { event.preventDefault(); void this.#createTab(); }
+       else if (mod && key === "w" && this.#activeTabId) { event.preventDefault(); void this.#close(this.#activeTabId); }
+       else if (event.altKey && event.key === "ArrowLeft") { event.preventDefault(); void this.#command("back"); }
 diff --git a/ui/browser-shell/components/toolbar.ts b/ui/browser-shell/components/toolbar.ts
 index 66f9478..c749eec 100644
 --- a/ui/browser-shell/components/toolbar.ts
@@ -580,13 +920,14 @@ index 66f9478..c749eec 100644
  
 diff --git a/ui/lab/lab-chrome.ts b/ui/lab/lab-chrome.ts
 new file mode 100644
-index 0000000..1a411ce
+index 0000000..3fcb0ac
 --- /dev/null
 +++ b/ui/lab/lab-chrome.ts
-@@ -0,0 +1,112 @@
+@@ -0,0 +1,187 @@
 +import { button, element, icon } from '../browser-shell/dom.js';
++import { isLabLayoutChange, isLabPreset, LAB_PRESETS, type LabLayoutChange, type LabPreset, type LabPresetLayout } from './lab-presets.js';
 +
-+type Mode = 'minimal' | 'classic';
++interface PresetUndo { readonly preset: LabPreset; readonly layout: LabLayoutChange | null }
 +interface LabOptions {
 +  root: HTMLElement; rail: HTMLElement; toolbar: HTMLElement; home: HTMLElement;
 +  navigate(url: string): void; settings(): void;
@@ -595,8 +936,10 @@ index 0000000..1a411ce
 +  activate(id: string): void;
 +  railControls: ReadonlyMap<string, HTMLElement>;
 +  workspaces?: ()=>readonly {id:string;name:string}[];
++  presetLayout: LabPresetLayout;
 +}
-+const KEY = 'moon:lab:chrome:v2';
++const KEY = 'moon:lab:chrome:v3';
++const LEGACY_KEY = 'moon:lab:chrome:v2';
 +function safeSite(value: string): string {
 +  if(!value.trim())return '';
 +  const url=new URL(value.trim());
@@ -610,15 +953,24 @@ index 0000000..1a411ce
 +  ['whatsapp', 'WhatsApp', 'https://web.whatsapp.com', 'note']
 +] as const;
 +export function installLabChrome(o: LabOptions): void {
-+  let mode: Mode = 'minimal'; let enabled: string[] = ['chatgpt','music']; let custom = '';
++  const storage = localStorage;
++  let mode: LabPreset = 'minimal';
++  let undo: PresetUndo | undefined;
++  let enabled: string[] = ['chatgpt','music'];
++  let custom = '';
 +  let hiddenTools = ['commands','profiles','translate','research','focus','history','downloads'];
-+  try { const saved = JSON.parse(localStorage.getItem(KEY) || '{}');
-+    if (saved.mode === 'classic') mode = 'classic';
++  try {
++    const saved = JSON.parse(storage.getItem(KEY) ?? storage.getItem(LEGACY_KEY) ?? '{}');
++    if (isLabPreset(saved.mode)) mode = saved.mode;
++    if (isLabPreset(saved.undo?.preset) && (saved.undo.layout === null || isLabLayoutChange(saved.undo.layout))) undo = saved.undo;
 +    if (Array.isArray(saved.enabled)) enabled = saved.enabled.filter((id: unknown): id is string => typeof id === 'string' && services.some(s=>s[0]===id));
 +    if (typeof saved.custom === 'string') { try { custom = safeSite(saved.custom); } catch { custom = ''; } }
 +    if (Array.isArray(saved.hiddenTools)) hiddenTools = saved.hiddenTools.filter((id: unknown): id is string=>typeof id==='string' && o.railControls.has(id) && id!=='settings');
 +  } catch { /* Invalid optional preferences use the laboratory defaults. */ }
-+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({mode,enabled,custom,hiddenTools})); } catch { notice.textContent = 'Não foi possível salvar suas preferências neste perfil.'; } };
++  const save = (): boolean => {
++    try { storage.setItem(KEY, JSON.stringify({mode,undo,enabled,custom,hiddenTools})); return true; }
++    catch { notice.textContent = 'Não foi possível salvar suas preferências neste perfil.'; return false; }
++  };
 +  const applyTools = () => { for(const [id,control] of o.railControls) control.dataset.labHidden = String(hiddenTools.includes(id)); };
 +  applyTools();
 +  o.root.dataset.labMode = mode;
@@ -657,10 +1009,73 @@ index 0000000..1a411ce
 +  o.rail.insertBefore(links,o.rail.querySelector('.moon-rail-spacer')); renderLinks();
 +  const openQuick = (from?: HTMLElement) => { void show('Sua barra, do seu jeito',()=>{
 +    body.append(element('p','moon-lab-notice','Escolha o essencial. Suas configurações completas continuam no Moon Studio.'));
-+    const label=element('label','moon-lab-quick-row','Estilo da interface');
-+    const select=document.createElement('select'); select.className='moon-lab-mode-switch'; select.setAttribute('aria-label','Estilo da interface');
-+    for(const [value,text] of [['minimal','Minimalista · padrão'],['classic','Moon clássico']]) { const opt=document.createElement('option');opt.value=value!;opt.textContent=text!;select.append(opt); }
-+    select.value=mode; select.addEventListener('change',()=>{mode=select.value==='classic'?'classic':'minimal';o.root.dataset.labMode=mode;save();});label.append(select);body.append(label);
++    const presets = element('section', 'moon-lab-presets');
++    const label = element('label', 'moon-lab-quick-row', 'Estilo da interface');
++    const select = document.createElement('select');
++    select.className = 'moon-lab-mode-switch';
++    select.setAttribute('aria-label', 'Estilo da interface');
++    for (const [value, preset] of Object.entries(LAB_PRESETS)) {
++      const option = document.createElement('option');
++      option.value = value;
++      option.textContent = preset.label;
++      select.append(option);
++    }
++    const description = element('p', 'moon-lab-preset-description');
++    const result = element('p', 'moon-lab-notice');
++    result.setAttribute('role', 'status');
++    const apply = button('moon-primary-button', 'Aplicar preset');
++    apply.textContent = 'Aplicar preset';
++    const revert = button('moon-secondary-button', 'Desfazer preset');
++    revert.textContent = 'Desfazer preset';
++    const actions = element('div', 'moon-lab-preset-actions');
++    actions.append(apply, revert);
++    let busy = false;
++    const sync = () => {
++      const choice = isLabPreset(select.value) ? select.value : mode;
++      description.textContent = LAB_PRESETS[choice].description;
++      select.disabled = busy;
++      apply.disabled = busy;
++      revert.disabled = busy || !undo;
++    };
++    const run = async (change: () => Promise<string>) => {
++      busy = true;
++      result.textContent = '';
++      sync();
++      try { result.textContent = await change(); }
++      catch (error) { result.textContent = error instanceof Error ? error.message : 'Não foi possível aplicar a mudança.'; }
++      finally { busy = false; sync(); }
++    };
++    const setMode = (next: LabPreset) => {
++      mode = next;
++      o.root.dataset.labMode = mode;
++      select.value = mode;
++      return save();
++    };
++    apply.addEventListener('click', () => {
++      const next = select.value;
++      if (busy || !isLabPreset(next)) return;
++      void run(async () => {
++        const layout = await o.presetLayout.apply(next);
++        if (next === mode && !layout) return "O preset já está aplicado.";
++        undo = { preset: mode, layout };
++        return setMode(next) ? `${LAB_PRESETS[next].label} aplicado.` : 'A aparência mudou nesta janela. O preset não pôde ser salvo.';
++      });
++    });
++    revert.addEventListener('click', () => {
++      const change = undo;
++      if (busy || !change) return;
++      void run(async () => {
++        if (change.layout) await o.presetLayout.undo(change.layout);
++        undo = undefined;
++        return setMode(change.preset) ? `${LAB_PRESETS[mode].label} restaurado.` : 'A aparência anterior voltou nesta janela. O preset não pôde ser salvo.';
++      });
++    });
++    select.value = mode;
++    select.addEventListener('change', sync);
++    sync();
++    label.append(select);
++    presets.append(label, description, actions, result);
++    body.append(presets);
 +    body.append(element('h3','','Ferramentas do Moon'));
 +    for(const [id,control] of o.railControls){if(id==='settings'||control.hidden)continue;const row=element('label','moon-lab-quick-row',control.getAttribute('aria-label')||id);const check=document.createElement('input');check.type='checkbox';check.checked=!hiddenTools.includes(id);check.addEventListener('change',()=>{hiddenTools=check.checked?hiddenTools.filter(x=>x!==id):[...hiddenTools,id];applyTools();save();});row.append(check);body.append(row);}
 +    body.append(element('h3','','Serviços na lateral'));
@@ -696,6 +1111,112 @@ index 0000000..1a411ce
 +  const settingsObserver = new MutationObserver(()=>{const studio=o.root.querySelector('.moon-settings-sidebar');if(studio&&!studio.querySelector('.moon-lab-settings-entry')){const entry=button('moon-secondary-button moon-lab-settings-entry','Estilo e barra lateral');entry.textContent='Estilo e barra lateral';entry.addEventListener('click',()=>openQuick(entry));studio.append(entry);}});
 +  settingsObserver.observe(o.root,{childList:true,subtree:true});
 +}
+diff --git a/ui/lab/lab-presets.ts b/ui/lab/lab-presets.ts
+new file mode 100644
+index 0000000..93a2d9f
+--- /dev/null
++++ b/ui/lab/lab-presets.ts
+@@ -0,0 +1,100 @@
++import type { CustomizationConfig, LayoutSettings } from "../customization/customization-schema.js";
++import type { CustomizationStore } from "../customization/customization-store.js";
++
++type LabLayout = Pick<LayoutSettings, "density"> & {
++  readonly tabs: LayoutSettings["tabs"]["position"];
++};
++
++export const LAB_PRESETS = {
++  minimal: { label: "Minimalista", description: "Abas no topo, barra compacta e foco na busca.", layout: { density: "compact", tabs: "top" } },
++  classic: { label: "Moon clássico", description: "Abas no topo e controles com mais espaço, com o visual tradicional do Moon.", layout: { density: "comfortable", tabs: "top" } },
++  focus: { label: "Foco", description: "Abas verticais à esquerda e uma barra compacta para leitura e trabalho.", layout: { density: "compact", tabs: "left" } },
++  gamer: { label: "Gamer", description: "Abas no topo, controles espaçosos e contornos de destaque inspirados em painéis de jogos.", layout: { density: "comfortable", tabs: "top" } },
++  custom: { label: "Personalizado", description: "Mantém o layout atual. Escolha o que mudar no Moon Studio.", layout: null }
++} as const satisfies Record<string, { readonly label: string; readonly description: string; readonly layout: LabLayout | null }>;
++
++export type LabPreset = keyof typeof LAB_PRESETS;
++export interface LabLayoutChange {
++  readonly scope: string;
++  readonly before: LabLayout;
++  readonly after: LabLayout;
++}
++
++export interface LabPresetLayout {
++  apply(preset: LabPreset): Promise<LabLayoutChange | null>;
++  undo(change: LabLayoutChange): Promise<void>;
++}
++
++export function isLabPreset(value: unknown): value is LabPreset {
++  return typeof value === "string" && Object.hasOwn(LAB_PRESETS, value);
++}
++
++function isLabLayout(value: unknown): value is LabLayout {
++  if (!value || typeof value !== "object") return false;
++  const { density, tabs } = value as Partial<LabLayout>;
++  return (density === "compact" || density === "comfortable" || density === "touch" || density === "custom")
++    && (tabs === "top" || tabs === "left" || tabs === "right");
++}
++
++export function isLabLayoutChange(value: unknown): value is LabLayoutChange {
++  if (!value || typeof value !== "object") return false;
++  const change = value as Partial<LabLayoutChange>;
++  return typeof change.scope === "string" && change.scope.length <= 256 && isLabLayout(change.before) && isLabLayout(change.after);
++}
++
++export function createLabPresetLayout(store: CustomizationStore, ready: () => boolean): LabPresetLayout {
++  let pending = false;
++  const scope = () => store.document.scope === "workspace" && store.workspaceId
++    ? `workspace:${store.workspaceId}`
++    : "global";
++  const snapshot = (): LabLayout => {
++    const { layout } = store.config;
++    return { density: layout.density, tabs: layout.tabs.position };
++  };
++  const same = (left: LabLayout, right: LabLayout) => left.density === right.density && left.tabs === right.tabs;
++
++  const assertAvailable = () => {
++    if (!ready()) throw new Error("Aguarde o carregamento da personalização do perfil.");
++    if (pending || store.previewing) throw new Error("Conclua a edição no Moon Studio ou na Home antes de trocar o layout.");
++  };
++
++  const update = async (next: LabLayout): Promise<void> => {
++    pending = true;
++    store.beginPreview();
++    try {
++      const updated = store.update(config => {
++        (config as { layout: CustomizationConfig["layout"] }).layout = {
++          ...config.layout, density: next.density, tabs: { ...config.layout.tabs, position: next.tabs }
++        };
++      });
++      if (!updated || !(await store.applyPreview())) throw new Error(store.lastError || "Não foi possível gravar o layout.");
++    } finally {
++      if (store.previewing) store.cancelPreview();
++      pending = false;
++    }
++  };
++
++  return {
++    async apply(preset) {
++      const next: LabLayout | null = LAB_PRESETS[preset].layout;
++      if (!next) return null;
++      assertAvailable();
++      const before = snapshot();
++      if (same(before, next)) return null;
++      const target = scope();
++      await update(next);
++      return { scope: target, before, after: next };
++    },
++    async undo(change) {
++      assertAvailable();
++      if (scope() !== change.scope) throw new Error("Volte ao escopo em que o preset foi aplicado para desfazer.");
++      const current = snapshot();
++      const next: LabLayout = {
++        density: current.density === change.after.density ? change.before.density : current.density,
++        tabs: current.tabs === change.after.tabs ? change.before.tabs : current.tabs
++      };
++      if (!same(current, next)) await update(next);
++    }
++  };
++}
++
 diff --git a/ui/styles/globals.css b/ui/styles/globals.css
 index 70beb15..e506b8e 100644
 --- a/ui/styles/globals.css
@@ -709,10 +1230,10 @@ index 70beb15..e506b8e 100644
  body { background: var(--moon-bg); color: var(--moon-text); font-family: Inter, ui-sans-serif, system-ui, sans-serif; line-height: 1.5; overflow: hidden; }
 diff --git a/ui/styles/lunar-lab.css b/ui/styles/lunar-lab.css
 new file mode 100644
-index 0000000..bf1f881
+index 0000000..067d65b
 --- /dev/null
 +++ b/ui/styles/lunar-lab.css
-@@ -0,0 +1,724 @@
+@@ -0,0 +1,786 @@
 +/* Lunar Lab is scoped to the experimental shell and its settings overlays. */
 +.moon-lunar-lab:where(:not([data-lab-mode="classic"])) {
 +  --lunar-line: color-mix(in srgb, var(--moon-text) 17%, transparent);
@@ -1437,4 +1958,65 @@ index 0000000..bf1f881
 +    flex-basis: 100%;
 +  }
 +}
-
++
++
++.moon-lunar-lab .moon-lab-presets {
++  border-block-end: var(--moon-border-width) solid var(--lunar-panel-line);
++  display: grid;
++  gap: var(--moon-space-2);
++  padding-block-end: var(--moon-space-4);
++}
++
++.moon-lunar-lab .moon-lab-preset-description {
++  color: var(--moon-text-muted);
++  font-size: var(--moon-font-ui);
++}
++
++.moon-lunar-lab .moon-lab-preset-actions {
++  display: flex;
++  flex-wrap: wrap;
++  gap: var(--moon-space-2);
++}
++
++.moon-lunar-lab .moon-lab-preset-actions button {
++  margin: 0;
++  width: auto;
++}
++
++.moon-lunar-lab[data-lab-mode="focus"] .moon-lab-toolbar-actions {
++  display: none;
++}
++
++.moon-lunar-lab[data-lab-mode="focus"] .moon-home::before {
++  opacity: .42;
++}
++
++.moon-lunar-lab[data-lab-mode="focus"] .moon-tabs-bar {
++  background: color-mix(in srgb, var(--moon-region-tabs) 90%, var(--moon-bg));
++}
++
++.moon-lunar-lab[data-lab-mode="focus"] .moon-tab {
++  border-radius: var(--moon-radius);
++}
++
++.moon-lunar-lab[data-lab-mode="gamer"] {
++  --lunar-line: color-mix(in srgb, var(--moon-user-accent) 45%, var(--moon-border));
++  --lunar-selection: color-mix(in srgb, var(--moon-user-accent) 22%, var(--moon-surface-raised));
++}
++
++.moon-lunar-lab[data-lab-mode="gamer"] .moon-tabs-bar {
++  background: linear-gradient(115deg, var(--lunar-selection), var(--moon-region-tabs) 50%);
++}
++
++.moon-lunar-lab[data-lab-mode="gamer"] .moon-address {
++  box-shadow: inset 0 -2px 0 var(--lunar-line);
++}
++
++.moon-lunar-lab[data-lab-mode="gamer"] .moon-address:focus-within {
++  box-shadow: 0 0 0 2px var(--moon-user-accent-soft);
++}
++
++.moon-lunar-lab[data-lab-mode="gamer"] .moon-home-search {
++  border-color: var(--lunar-line);
++  box-shadow: inset 0 -3px 0 var(--lunar-line), var(--moon-shadow-medium);
++}
