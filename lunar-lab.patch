@@ -24,22 +24,223 @@ index 6b70dc7..ec17ea9 100644
  - Ensaio assinado de release agora pode rodar sem publicação; Windows verifica instalador, portátil e executável interno. Feed `signed-alpha` separa a atualização verificada da `alpha.8` do feed legado; a passagem da `alpha.7` exige instalação manual uma vez.
  - O botão de atualizações agora fica visível na barra de abas, mantém um indicador quando há versão nova e permite verificar novamente após falha de rede; o painel sempre oferece a página oficial de lançamentos, inclusive em janelas anônimas por ação manual.
  - Opções de isolamento, sandbox, segurança web e conteúdo inseguro centralizadas em todas as janelas, views e popups.
+diff --git a/apps/desktop/electron/browser/browser-manager.ts b/apps/desktop/electron/browser/browser-manager.ts
+index e314d5e..bc13e93 100644
+--- a/apps/desktop/electron/browser/browser-manager.ts
++++ b/apps/desktop/electron/browser/browser-manager.ts
+@@ -49,6 +49,8 @@ export interface BrowserPermissionRequest {
+ }
+ 
+ export class ElectronBrowserManager implements ElectronBrowserBackend {
++  readonly #captureVersions = new WeakMap<WebContents, number>();
++  readonly #captureObserved = new WeakSet<WebContents>();
+   #closing = false;
+   readonly #suspended = new Map<string, {activity: PageActivity; entries: Electron.NavigationEntry[]; index: number}>();
+   readonly #lifecycle = new Map<string, Promise<void>>();
+@@ -76,6 +78,9 @@ export class ElectronBrowserManager implements ElectronBrowserBackend {
+   readonly #nextNavigationTypes = new Map<string, ProfileHistoryNavigationType>();
+   readonly #permissionRequests = new Map<string, {
+     readonly windowId: string;
++    readonly tabId: string;
++    readonly contents: WebContents;
++    responding: boolean;
+     readonly origin: string;
+     readonly permission: string;
+     readonly session: Session;
+@@ -149,6 +154,22 @@ export class ElectronBrowserManager implements ElectronBrowserBackend {
+     return undefined;
+   }
+ 
++  captureContext(windowId: string): { readonly contents: WebContents; readonly token: string } {
++    const tabId = this.#activeTabs.get(windowId);
++    const contents = tabId && !this.#homeTabs.has(tabId)
++      ? this.#surfaces.get(tabId)?.view.webContents
++      : this.windows.require(windowId).webContents;
++    if (!contents || contents.isDestroyed()) throw new Error('A página não está disponível para captura.');
++    if (contents.isLoadingMainFrame()) throw new Error('Aguarde a página carregar para capturar.');
++    if (!this.#captureObserved.has(contents)) {
++      this.#captureObserved.add(contents);
++      contents.on('did-start-navigation', (_event, _url, _inPlace, mainFrame) => {
++        if (mainFrame) this.#captureVersions.set(contents, (this.#captureVersions.get(contents) ?? 0) + 1);
++      });
++    }
++    return { contents, token: `${tabId ?? 'home'}:${this.#captureVersions.get(contents) ?? 0}:${contents.getURL()}` };
++  }
++
+   zoomActivePage(windowId: string, action: ZoomAction): void {
+     const id = this.#activeTabs.get(windowId); if (!id || this.#homeTabs.has(id)) return;
+     const contents = this.#surfaces.get(id)?.view.webContents; if (contents) changeInterfaceZoom(contents, action);
+@@ -260,7 +281,9 @@ export class ElectronBrowserManager implements ElectronBrowserBackend {
+       tabId => tabId !== id && this.#tabWindows.get(tabId) === windowId
+     );
+ 
+-    await this.#surfaces.get(id)?.destroy();
++    const surface = this.#surfaces.get(id);
++    if (surface) this.#cancelPermissionsForContents(surface.view.webContents);
++    await surface?.destroy();
+     this.#suspended.delete(id);
+     this.#surfaces.delete(id);
+     this.#tabs.delete(id);
+@@ -322,7 +345,10 @@ export class ElectronBrowserManager implements ElectronBrowserBackend {
+     if (this.#htmlFullscreenTabs.get(windowId) === id) await this.#exitHtmlFullscreen(id, windowId);
+     this.#historyCandidates.delete(id); this.#nextNavigationTypes.delete(id);
+     const url = normalizeMoonInternalUrl(input); if (!url) throw new TypeError("Rota interna do Moon inválida.");
+-    this.#homeTabs.add(id); this.#replaceTab(id, { url, title: this.#internalTitle(url), loading: false, faviconUrl: "" }); this.#requireSurface(id).setVisible(false);
++    const surface = this.#requireSurface(id);
++    this.#homeTabs.add(id);
++    this.#cancelPermissionsForContents(surface.view.webContents);
++    this.#replaceTab(id, { url, title: this.#internalTitle(url), loading: false, faviconUrl: "" }); surface.setVisible(false);
+     const history = this.#internalHistory.get(id) ?? new MoonInternalHistory();
+     if (push) history.push(url);
+     this.#internalHistory.set(id, history); this.#emitUpdate(id);
+@@ -523,9 +549,12 @@ export class ElectronBrowserManager implements ElectronBrowserBackend {
+ 
+   async respondToPermission(windowId: string, requestId: string, granted: boolean): Promise<void> {
+     const request = this.#permissionRequests.get(requestId);
+-    if (!request || request.windowId !== windowId) throw new Error("Permission request not found");
+-    clearTimeout(request.timeout);
+-    this.#permissionRequests.delete(requestId);
++    if (!request || request.windowId !== windowId || request.responding) throw new Error("Permission request not found");
++    if (!this.#acceptsPermission(request.tabId, windowId, request.contents)) {
++      this.#finishPermissionRequest(requestId, false);
++      throw new Error("Permission request expired");
++    }
++    request.responding = true;
+     const decision = granted ? "allow" : "deny";
+     try {
+       if (request.private) {
+@@ -533,12 +562,34 @@ export class ElectronBrowserManager implements ElectronBrowserBackend {
+         records.set(this.#permissionKey(request.origin, request.permission), decision); this.#privatePermissions.set(request.session, records);
+       } else await this.permissionsForWindow?.(windowId)?.set(request.origin, request.permission, decision);
+     } catch (error) {
+-      request.callback(false);
++      this.#finishPermissionRequest(requestId, false);
+       throw error;
+     }
++    const current = this.#permissionRequests.has(requestId) && this.#acceptsPermission(request.tabId, windowId, request.contents);
++    this.#finishPermissionRequest(requestId, current && granted);
++    if (!current) throw new Error("Permission request expired");
++  }
++
++  #acceptsPermission(tabId: string, windowId: string, contents: WebContents): boolean {
++    return !this.#closing && !this.#closingTabs.has(tabId) && !this.#closingWindows.has(windowId)
++      && !this.#homeTabs.has(tabId) && !contents.isDestroyed() && this.#tabWindows.get(tabId) === windowId
++      && this.#surfaces.get(tabId)?.view.webContents === contents;
++  }
++
++  #finishPermissionRequest(requestId: string, granted: boolean): void {
++    const request = this.#permissionRequests.get(requestId);
++    if (!request) return;
++    this.#permissionRequests.delete(requestId);
++    clearTimeout(request.timeout);
+     request.callback(granted);
+   }
+ 
++  #cancelPermissionsForContents(contents: WebContents): void {
++    for (const [requestId, request] of this.#permissionRequests) {
++      if (request.contents === contents) this.#finishPermissionRequest(requestId, false);
++    }
++  }
++
+   listPermissions(windowId: string): readonly SitePermissionRecord[] { return this.permissionsForWindow?.(windowId)?.list() ?? []; }
+   clearPermission(windowId: string, origin: string, permission: string): Promise<void> { return this.permissionsForWindow?.(windowId)?.clear(origin, permission) ?? Promise.resolve(); }
+ 
+@@ -558,6 +609,7 @@ export class ElectronBrowserManager implements ElectronBrowserBackend {
+       this.#closeAuxiliaryWindows(id);
+       const surface = this.#surfaces.get(id);
+       if (surface && this.#tabs.get(id)?.private) privateSessions.add(surface.view.webContents.session);
++      if (surface) this.#cancelPermissionsForContents(surface.view.webContents);
+       await surface?.destroy();
+       this.#surfaces.delete(id);
+       this.#tabs.delete(id);
+@@ -576,10 +628,7 @@ export class ElectronBrowserManager implements ElectronBrowserBackend {
+     this.#fullscreenWindowCleanup.get(windowId)?.();
+     this.#fullscreenWindowCleanup.delete(windowId);
+     for (const [requestId, request] of this.#permissionRequests) {
+-      if (request.windowId !== windowId) continue;
+-      clearTimeout(request.timeout);
+-      request.callback(false);
+-      this.#permissionRequests.delete(requestId);
++      if (request.windowId === windowId) this.#finishPermissionRequest(requestId, false);
+     }
+     await Promise.all([...privateSessions].map(async session => {
+       await clearPrivateSession(session);
+@@ -626,7 +675,11 @@ export class ElectronBrowserManager implements ElectronBrowserBackend {
+     contents.on("will-redirect", blockUnsafeNavigation);
+     contents.on("did-start-navigation", details => {
+       if (details.isMainFrame) this.#documentVersions.set(contents, (this.#documentVersions.get(contents) ?? 0) + 1);
++      // The permission request identifies a frame by URL, with no frame ID.
++      if (!details.isSameDocument) this.#cancelPermissionsForContents(contents);
+     });
++    contents.on("did-frame-navigate", () => this.#cancelPermissionsForContents(contents));
++    contents.once("destroyed", () => this.#cancelPermissionsForContents(contents));
+     contents.on("did-start-loading", () => {
+       this.#replaceTab(id, { loading: true });
+       this.#emitUpdate(id);
+@@ -661,6 +714,7 @@ export class ElectronBrowserManager implements ElectronBrowserBackend {
+       this.#emitUpdate(id, navigationFailureMessage(errorCode));
+     });
+     contents.on("render-process-gone", (_event, details) => {
++      this.#cancelPermissionsForContents(contents);
+       if (this.#lifecycle.has(id) || this.#suspended.has(id)) return;
+       if (this.#htmlFullscreenTabs.get(windowId) === id) this.#leaveHtmlFullscreen(id, windowId);
+       this.#recoverPage(id, windowId, details.reason);
+@@ -800,11 +854,10 @@ export class ElectronBrowserManager implements ElectronBrowserBackend {
+       return decision === "allow";
+     });
+     session.setPermissionRequestHandler((contents, permission, callback, details) => {
+-      const surfaceEntry = [...this.#surfaces.entries()].find(([, surface]) => surface.view.webContents.id === contents.id);
+-      const windowId = surfaceEntry ? this.#tabWindows.get(surfaceEntry[0]) : undefined;
+-      const tab = surfaceEntry ? this.#tabs.get(surfaceEntry[0]) : undefined;
++      const tab = this.#tabForContents(contents.id);
++      const windowId = tab ? this.#tabWindows.get(tab.id) : undefined;
+       const host = windowId ? this.windows.get(windowId) : undefined;
+-      if (!windowId || !host || host.webContents.isDestroyed()) {
++      if (!tab || !windowId || !host || host.webContents.isDestroyed() || !this.#acceptsPermission(tab.id, windowId, contents)) {
+         callback(false);
+         return;
+       }
+@@ -812,13 +865,8 @@ export class ElectronBrowserManager implements ElectronBrowserBackend {
+       const cached = tab?.private ? this.#privatePermissions.get(session)?.get(this.#permissionKey(origin, permission)) : this.permissionsForWindow?.(windowId)?.get(origin, permission);
+       if (cached) { callback(cached === "allow"); return; }
+       const id = randomUUID();
+-      const timeout = setTimeout(() => {
+-        const pending = this.#permissionRequests.get(id);
+-        if (!pending) return;
+-        this.#permissionRequests.delete(id);
+-        pending.callback(false);
+-      }, 30_000);
+-      this.#permissionRequests.set(id, { windowId, origin, permission, session, private: tab?.private === true, callback, timeout });
++      const timeout = setTimeout(() => this.#finishPermissionRequest(id, false), 30_000);
++      this.#permissionRequests.set(id, { windowId, tabId: tab.id, contents, responding: false, origin, permission, session, private: tab.private, callback, timeout });
+       const request: BrowserPermissionRequest = { id, origin, permission };
+       host.webContents.send("browser:permission-requested", request);
+     });
 diff --git a/apps/desktop/electron/main/main.ts b/apps/desktop/electron/main/main.ts
-index 0593013..ad32ced 100644
+index 0593013..c1da278 100644
 --- a/apps/desktop/electron/main/main.ts
 +++ b/apps/desktop/electron/main/main.ts
-@@ -48,6 +48,10 @@ const windows = new WindowManager();
+@@ -1,4 +1,7 @@
+ import { PrivacyService } from "../services/privacy-service.js";
++import { PageCaptureService } from "../services/page-capture.js";
++import { labRequestBlocked } from "../services/lab-network-policy.js";
++import { writeFile } from "node:fs/promises";
+ import { registerPrivacyIpc } from "../ipc/privacy-ipc.js";
+ import { DEFAULT_PRIVACY_SETTINGS } from "../../../../packages/ipc/privacy-contract.js";
+ import { NativeConsent, consentText } from "../security/native-consent.js";
+@@ -48,6 +51,11 @@ const windows = new WindowManager();
  const consent = new NativeConsent();
  const downloads = new ElectronDownloadManager(windows, consent);
  const requestPipeline = new SessionRequestPipeline();
++const fixtureOrigin = !app.isPackaged && process.env.NODE_ENV === 'test' ? process.env.MOON_LAB_FIXTURE_ORIGIN : undefined;
 +requestPipeline.register({
 +  id: "lunar-lab-offline",
-+  beforeRequest: details => ({ cancel: /^(https?|wss?|ftp):/i.test(details.url) })
++  beforeRequest: details => ({ cancel: labRequestBlocked(details.url, fixtureOrigin) })
 +});
  const permissions = new Map<string, SitePermissionService>();
  const privacy = new PrivacyService(requestPipeline);
  const adblock = new ElectronAdblockService(windows, requestPipeline, privacy);
-@@ -221,7 +225,7 @@ async function createMainWindow(privateMode = false, profileId = defaultProfileI
+@@ -221,7 +229,7 @@ async function createMainWindow(privateMode = false, profileId = defaultProfileI
  app.whenReady().then(async () => {
    if (!primaryInstance) return;
    installLocalDiagnostics(app);
@@ -48,6 +249,161 @@ index 0593013..ad32ced 100644
    const updates = new UpdateChecker(app.getVersion());
    ipc.register("updates:check", event => { updateWindow(event); return offlineTest ? null : updates.check(); });
    const releaseSecurityPath = join(app.getAppPath(), "dist/types/security");
+@@ -318,6 +326,28 @@ app.whenReady().then(async () => {
+     if (window) setImmediate(() => changeInterfaceZoom(window.webContents, direction));
+   });
+   registerBrowserIpc(ipc, application, windows, profileId => createMainWindow(true, profileId));
++  const captures = new PageCaptureService();
++  ipc.register("browser:capture-page", async event => {
++    const windowId = windows.idForWebContents(event.sender);
++    if (!windowId) throw new Error('Janela indisponível.');
++    const target = browser.captureContext(windowId);
++    return captures.save(windowId, {
++      assertCurrent() {
++        ipc.assertActive(event, 'browser:capture-page');
++        const current = browser.captureContext(windowId);
++        if (current.contents !== target.contents || current.token !== target.token) throw new Error('A página mudou. Faça uma nova captura.');
++      },
++      async capture() {
++        const image = await target.contents.capturePage(); const size = image.getSize();
++        return { ...size, png: image.toPNG() };
++      },
++      async choosePath() {
++        const selection = await dialog.showSaveDialog(windows.require(windowId), {title:'Salvar captura da página',defaultPath:join(app.getPath('pictures'),'Moon-capture.png'),filters:[{name:'Imagem PNG',extensions:['png']}]});
++        return selection.canceled ? undefined : selection.filePath;
++      },
++      write: (path, bytes) => writeFile(path, bytes)
++    });
++  });
+   ipc.register("workspace:delete", async (event, payload: unknown) => {
+     const mutation = parseProfileDataMutation(payload);
+     if (mutation.type !== "workspace:delete") throw new TypeError("Invalid workspace command");
+diff --git a/apps/desktop/electron/security/session-request-pipeline.ts b/apps/desktop/electron/security/session-request-pipeline.ts
+index 0f57c97..8ad38f5 100644
+--- a/apps/desktop/electron/security/session-request-pipeline.ts
++++ b/apps/desktop/electron/security/session-request-pipeline.ts
+@@ -4,6 +4,7 @@ type RequestHeaderResult = { readonly cancel?: boolean; readonly requestHeaders?
+ 
+ export interface SessionRequestPolicy {
+   readonly id: string;
++  readonly requiredResponseHeaders?: boolean;
+   beforeRequest?(details: OnBeforeRequestListenerDetails, session: Session): Promise<CallbackResponse | void> | CallbackResponse | void;
+   beforeSendHeaders?(details: OnBeforeSendHeadersListenerDetails, session: Session): RequestHeaderResult | void;
+   headersReceived?(details: OnHeadersReceivedListenerDetails, session: Session): Promise<HeadersReceivedResponse | void> | HeadersReceivedResponse | void;
+@@ -44,7 +45,7 @@ export class SessionRequestPipeline {
+       callback(result);
+     });
+     session.webRequest.onHeadersReceived({ urls: ["<all_urls>"] }, (details, callback) => {
+-      void this.#runHeadersReceived(details, session).then(callback, error => { console.error("Moon response policy failed", error); callback({}); });
++      void this.#runHeadersReceived(details, session).then(callback, error => { console.error("Moon response pipeline failed", error); callback({ cancel: true }); });
+     });
+   }
+ 
+@@ -60,15 +61,15 @@ export class SessionRequestPipeline {
+     return result;
+   }
+ 
+-  async #runPolicy<T>(id: string, run: () => Promise<T | void> | T | void): Promise<T | void> {
++  async #runPolicy<T>(id: string, run: () => Promise<T | void> | T | void, timeoutResult?: T): Promise<T | void> {
+     let timeout: NodeJS.Timeout | undefined;
+     try {
+       return await Promise.race([
+         Promise.resolve().then(run),
+-        new Promise<void>(resolve => {
++        new Promise<T | void>(resolve => {
+           timeout = setTimeout(() => {
+             console.warn(`Moon request policy timed out: ${id}`);
+-            resolve();
++            resolve(timeoutResult);
+           }, this.policyTimeoutMs);
+         })
+       ]);
+@@ -82,7 +83,14 @@ export class SessionRequestPipeline {
+     let current = details;
+     for (const policy of this.#policies.values()) {
+       if (!policy.headersReceived) continue;
+-      const next = await this.#runPolicy(policy.id, () => policy.headersReceived!(current, session));
++      let next: HeadersReceivedResponse | void;
++      try {
++        next = await this.#runPolicy(policy.id, () => policy.headersReceived!(current, session), policy.requiredResponseHeaders ? { cancel: true } : undefined);
++      } catch {
++        console.error(`Moon response policy failed: ${policy.id}`);
++        if (policy.requiredResponseHeaders) return { cancel: true };
++        continue;
++      }
+       if (!next) continue;
+       result = { ...result, ...next, responseHeaders: next.responseHeaders ?? result.responseHeaders };
+       if (result.cancel) break;
+diff --git a/apps/desktop/electron/services/lab-network-policy.ts b/apps/desktop/electron/services/lab-network-policy.ts
+new file mode 100644
+index 0000000..f6b52bd
+--- /dev/null
++++ b/apps/desktop/electron/services/lab-network-policy.ts
+@@ -0,0 +1,14 @@
++/** Only a developer test may opt into one ephemeral loopback fixture origin. */
++export function labRequestBlocked(url: string, fixtureOrigin?: string): boolean {
++  if (!/^(https?|wss?|ftp):/i.test(url)) return false;
++  if (fixtureOrigin) {
++    try {
++      const allowed = new URL(fixtureOrigin);
++      const target = new URL(url);
++      if (allowed.protocol === 'http:' && allowed.hostname === '127.0.0.1'
++        && Number(allowed.port) >= 1024 && allowed.username === '' && allowed.password === ''
++        && target.origin === allowed.origin) return false;
++    } catch { /* Invalid fixture settings never open networking. */ }
++  }
++  return true;
++}
+diff --git a/apps/desktop/electron/services/page-capture.ts b/apps/desktop/electron/services/page-capture.ts
+new file mode 100644
+index 0000000..bcc1c45
+--- /dev/null
++++ b/apps/desktop/electron/services/page-capture.ts
+@@ -0,0 +1,32 @@
++export interface CaptureDependencies {
++  assertCurrent(): void;
++  capture(): Promise<{ readonly width: number; readonly height: number; readonly png: Uint8Array }>;
++  choosePath(): Promise<string | undefined>;
++  write(path: string, bytes: Uint8Array): Promise<void>;
++}
++
++/** Captures only the selected Moon surface. Never enumerates desktop displays. */
++export class PageCaptureService {
++  readonly #busy = new Set<string>();
++  async save(windowId: string, deps: CaptureDependencies): Promise<boolean> {
++    if (this.#busy.has(windowId)) throw new Error('Uma captura já está em andamento.');
++    this.#busy.add(windowId);
++    try {
++      deps.assertCurrent();
++      const image = await deps.capture();
++      deps.assertCurrent();
++      if (!Number.isInteger(image.width) || !Number.isInteger(image.height)
++        || image.width <= 0 || image.height <= 0 || image.width * image.height > 20_000_000
++        || image.png.byteLength < 8 || image.png.byteLength > 32 * 1024 * 1024) {
++        throw new Error('A página excede os limites seguros de captura.');
++      }
++      const path = await deps.choosePath();
++      if (!path) return false;
++      // Native save dialogs are async boundaries: recheck ownership, document and profile.
++      deps.assertCurrent();
++      if (!path.toLowerCase().endsWith('.png')) throw new Error('Escolha um arquivo PNG para salvar a captura.');
++      await deps.write(path, image.png);
++      return true;
++    } finally { this.#busy.delete(windowId); }
++  }
++}
+diff --git a/apps/desktop/electron/services/privacy-service.ts b/apps/desktop/electron/services/privacy-service.ts
+index 17d93fc..9566ae9 100644
+--- a/apps/desktop/electron/services/privacy-service.ts
++++ b/apps/desktop/electron/services/privacy-service.ts
+@@ -48,6 +48,7 @@ export class PrivacyService {
+   constructor(pipeline: SessionRequestPipeline) {
+     pipeline.register({
+       id: "network-cookies",
++      requiredResponseHeaders: true,
+       beforeSendHeaders: (details, session) => {
+         if (!this.#blocksCookies(session, details)) return;
+         return { requestHeaders: Object.fromEntries(Object.entries(details.requestHeaders).filter(([name]) => name.toLowerCase() !== "cookie")) };
 diff --git a/apps/desktop/electron/services/update-checker.ts b/apps/desktop/electron/services/update-checker.ts
 index 3f0f5d5..0e743bf 100644
 --- a/apps/desktop/electron/services/update-checker.ts
@@ -112,10 +468,10 @@ index 5fb641e..7c8ddc1 100644
  function dataBuffer(data: string, mimeType: string): Buffer {
 diff --git a/docs/LUNAR-LAB-HANDOFF.md b/docs/LUNAR-LAB-HANDOFF.md
 new file mode 100644
-index 0000000..4d1cbe2
+index 0000000..cd476c8
 --- /dev/null
 +++ b/docs/LUNAR-LAB-HANDOFF.md
-@@ -0,0 +1,20 @@
+@@ -0,0 +1,25 @@
 +# Moon UI Lab — 2026-11-30
 +
 +Base: eda483d4afc93b1905a338d4e4597e04c3f5d215. Independent experimental interface; no Opera assets or implementation were imported.
@@ -136,6 +492,11 @@ index 0000000..4d1cbe2
 +Version 0.6.0-alpha.8.lab.2. Implemented ui/lab/lab-chrome.ts, toolbar accessory slot, reversible minimal/classic mode, persisted sidebar/service toggles, validated custom web shortcuts, music hub and workspace tab map. Native visibility operations serialized and quick panel removed from DOM on close. Main test profile isolated from running user's lab instance. Three regression tests added. 350 tests/73 files passed; new files lint and typecheck passed; real Electron mode/reload/music/map/AI status/SQLite passed. Source and workflow committed only to Moon-tests-1 codex/lunar-ui-lab, dbe17d0a51b2b041a58f5f883cd97b21e25fc85f. CI: https://github.com/heitgh/Moon-tests-1/actions/runs/46364020220 . Target release lunar-ui-lab-2026-11-30-r2. Screenshots lab-evidence/home.png, quick-settings.png, classic.png, music.png, tab-map.png. Future entries are honest placeholders: capture, AI, MCP, extensions, cloud account. Do not report those as implemented integrations. Local compiled package launch earlier was rejected by auto-review; no bypass attempted. Latest R2 package is built remotely. Lower-model Luna review completed (read-only); host cancellation policy verified in main, toolbar integration in components/toolbar.ts.
 +
 +Lab2 CI completed SUCCESS. Verified release https://github.com/heitgh/Moon-tests-1/releases/tag/lunar-ui-lab-2026-11-30-r2 contains Setup, Portable and SHA256SUMS. This satisfies the current test-build delivery milestone; further graphic direction should use user feedback. No production merge performed.
++
++## Lab 3 checkpoint — 2026-11-30
++Version 0.6.0-alpha.8.lab.3. Presets minimal/classic/focus/gamer/custom backed by CustomizationStore limited density+tab position; persisted lazy v2/v3 migration, selective undo preserves later edits and other theme data. New ui/lab/lab-presets.ts and unit tests. 355/355 tests in74files; typecheck and scoped ESLint passed. Worker Electron tests passed5presets, Focusleft reload, Classic undo, CtrlK, SQLite. Viewport light/narrow/package install validation still pending. Persona exercise generated locally from scripts/simulate-ui-cohort.mjs: 100distinct IDs,3months each,103files under docs/simulation-100. Pure deterministic synthetic data, not real users/retention; literal offline A blocks default web use, hypothetical online B retains unavailable/unknown features. Luna checked counts/method consistency; main checked dashboard Edge headless filter P043. Generated docs ignored in Git; CI generates same package report ZIP. Publication source commit576c8112f8b95a6dc8c336e4b17ec27e4d2085e6, run https://github.com/heitgh/Moon-tests-1/actions/runs/46367178551 ; target release lunar-ui-lab-2026-11-30-r3. Do not infer real satisfaction or market rates from23/43/11/23 rule counts. No production changes.
++
++Lab3 COMPLETE: CI46367178551 concluded SUCCESS; release https://github.com/heitgh/Moon-tests-1/releases/tag/lunar-ui-lab-2026-11-30-r3 verified with Setup/Portable/103-file synthetic-report ZIP/SHA256SUMS. Public ZIP downloaded and100persona entries plus HTML verified. Current task completed; further improvement should follow actual user feedback or real consented testing, never treat synthetic scripts as observed retention.
 diff --git a/docs/UI-LAB-R2.md b/docs/UI-LAB-R2.md
 new file mode 100644
 index 0000000..fba9e5a
@@ -189,6 +550,57 @@ index 0000000..a62c54b
 +O cenário A trata a edição offline literal, inadequada como navegador padrão online. O cenário B supõe somente remoção desse bloqueio e disponibilidade de navegação básica. Capacidades não homologadas continuam indeterminadas. Use as fichas para planejar pesquisa real e testes, não como evidência de aprovação comercial.
 +
 +Continuam indisponíveis: inferência de IA, conta/sync, instalação de extensões, MCP e captura de página. Multimídia permanece uma lista de atalhos. Pacotes de teste sem Authenticode; manter proteções do sistema. Nenhuma mudança de produção ou merge acompanha esta pré-release.
+diff --git a/docs/UI-LAB-R4.md b/docs/UI-LAB-R4.md
+new file mode 100644
+index 0000000..8f29f44
+--- /dev/null
++++ b/docs/UI-LAB-R4.md
+@@ -0,0 +1,45 @@
++# Moon UI Lab 4 — remediação e evidências
++
++Versão 0.6.0-alpha.8.lab.4. Esta rodada melhora os pontos acionáveis do relatório; não transforma hipóteses sintéticas em validação com usuários.
++
++| Ponto | Mudança / evidência | Limite restante |
++|---|---|---|
++| Descoberta | Entrada “Personalizar meu Moon” na Home; indicador “Laboratório offline”. | Precisa observar pessoas iniciantes reais. |
++| Prévia e reversão | Cinco miniaturas selecionam uma prévia sem mutar o perfil até Aplicar; desfazer seletivo preserva edições posteriores. | Não é um teste humano de preferência entre presets. |
++| Promessas e atalhos | Aviso offline antes de navegar; consulta permanece local; prévias de funções futuras podem ser ocultadas. | Laboratório continua sem web geral; não é edição de uso diário. |
++| Acessibilidade | Diálogo modal, conteúdo de fundo inert, Tab/Shift+Tab, Escape e retorno de foco; texto de cabeçalho adapta; fundo legível no claro. | Não substitui leitor de tela, controle por voz ou certificação WCAG. |
++| Escala / movimento | Electron a 800×700 com 100% e 200%, tema claro e movimento reduzido; painel/título/fechar dentro do viewport. | Outros tamanhos e tecnologias assistivas precisam de homologação. |
++| Captura | PNG real do viewport da página ativa; diálogo nativo de destino; cancelamento; tamanho limitado; revalidação do documento/perfil após diálogo. Não captura desktop. | Diálogo foi simulado no teste automatizado; não oferece recorte/anotação/página completa. |
++| Recuperação | Separação correta de userData Chromium e pasta de perfil nos testes; restaura backup e preserva original corrompido. | Testes de desenvolvimento não homologam todos os upgrades de pacote. |
++| Persistência | E2E preserva notas após 30 ciclos de fechamento e após interrupção abrupta. | Não representa três meses nem todos os tipos de dados. |
++| Compatibilidade básica | Fixture HTTP própria: cookies com redirect, popup de autenticação fictício e recuperação de renderer encerrado. Exceção de rede só em teste não empacotado, origem loopback exata. | Não valida Google/Microsoft/bancos/DRM/passkeys/proxy/SSO externos. |
++| Privacidade | Permissões pendentes expiram na navegação/fechamento/perda de superfície; callback resolve uma vez. Regra obrigatória de cookies falha fechado em erro/timeout; regra opcional não desfaz filtragem anterior. | Remoção isolada de iframe sem evento não está coberta. Auditoria completa continua necessária. |
++| Recursos | 45 amostras reais de Home ociosa, 3 passagens pelos cinco presets; dados brutos e limites no JSON de QA. | Não mede bateria, GPU, mídia, carga pesada ou uso prolongado; não determina ranking. |
++| Distribuição | Pipeline verifica cinco fuses de segurança e exige instalação/remoção silenciosa em runner Windows descartável antes de publicar. | Instalador sem certificado Authenticode. Wizard manual, upgrade, associações e inicialização nativa empacotada permanecem fora dessa checagem. |
++
++## O que os testes não podem conceder
++
++Uma conta sincronizada, provedor de IA, instalação segura de extensões e conexão MCP real exigem arquitetura, credenciais/serviços e revisão próprios. Não foram ativados por este pedido. Assinatura de publicador requer certificado legítimo provisionado pelo responsável; um certificado de teste não resolve confiança. Não se desativaram proteções para publicar ou executar.
++
++O fluxo de laboratório bloqueia HTTP/HTTPS/WebSocket/FTP nas abas. Somente o modo de desenvolvimento `NODE_ENV=test`, sem empacotamento, pode usar uma origem HTTP efêmera em 127.0.0.1 para fixtures locais. Isso não declara isolamento de rede do sistema; handlers externos do Moon herdado continuam fora desse limite.
++
++## Reprodução
++
++- Unitários e integração: `npm run test:unit` e `npm run test:integration`.
++- UI e presets: `node scripts/lab-preview.mjs` após compilar.
++- Captura, responsividade, teclado e métricas: `node scripts/lab-quality.mjs`.
++- Recuperação e compatibilidade: Playwright `site-compatibility.spec.ts`, `recovery.spec.ts` e `shutdown.spec.ts` com um worker.
++- Segurança do pacote: `node scripts/verify-lab-fuses.mjs` após build.
++- Instalador: `scripts/test-lab-installer.ps1`, restrito a GitHub Actions; nunca executa essa instalação no computador pessoal.
++
++Os PNGs e `quality-metrics.json` são gerados em perfil fictício separado. O arquivo de evidências publicado contém os resultados do runner; medições locais podem diferir. Soma de working sets pode contar memória compartilhada mais de uma vez; CPU é a soma informada pelo Electron, não utilização normalizada da máquina.
++
++## Veredito e próximos bloqueios
++
++Melhorias concretas desta rodada: descoberta, preview sem mutação, retorno, estados offline, teclado, leitura no claro, captura e duas proteções defensivas. Confiabilidade agora tem testes adicionais reproduzíveis, e não apenas inferência de cenários.
++
++Os bloqueios para uma versão diária continuam: assinatura/upgrade homologados, contas de teste autorizadas para serviços externos, leitor de tela e participantes consentidos, workloads de mídia/carga longa e infraestrutura escolhida para sync/IA. Esses itens permanecem pendentes; não devem ser rotulados como corrigidos pela simulação ou pelo build aprovado.
++
++## Dependências de build
++A auditoria completa inicialmente encontrou11alertas moderados propagados por minimatch (GHSA-g3hv-75wg-m249), sem altos/críticos; produção isolada não tinha avisos. Atualizei parser/plugin TypeScript ESLint para8.74.0 e limitei versões vulneráveis7–10 do minimatch à11.0.1 via override. O lockfile foi regenerado com scripts de instalação desativados. A auditoria completa depois retornou0avisos. A compatibilidade do override é exigida pelo build, lint, testes e pacote no CI; isso não constitui garantia de ausência de vulnerabilidades.
++Fonte pública: https://github.com/advisories/GHSA-g3hv-75wg-m249 .
 diff --git a/docs/lunar-lab-design.md b/docs/lunar-lab-design.md
 new file mode 100644
 index 0000000..e29a7ee
@@ -300,52 +712,340 @@ index 0000000..59829fe
 +  portable: { artifactName: "Moon-UI-Lab-${version}-Windows-x64-Portable.${ext}" }
 +};
 diff --git a/main.js b/main.js
-index 77c37a7..860a8f0 100644
+index 77c37a7..0cecd41 100644
 --- a/main.js
 +++ b/main.js
 @@ -1 +1,12 @@
 -import "./dist/types/apps/desktop/electron/main/main.js";
 +/* global process */
 +import { app } from "electron";
-+import { join } from "node:path";
++import { join, dirname, basename } from "node:path";
 +
 +// Laboratory build has its own identity and data directory before acquiring locks.
 +app.setName("Moon UI Lab");
 +const labData = process.env.NODE_ENV === "test" && process.env.MOON_TEST_PROFILE_DIR
-+  ? join(process.env.MOON_TEST_PROFILE_DIR, "electron")
++  ? app.commandLine.getSwitchValue('user-data-dir') || join(dirname(process.env.MOON_TEST_PROFILE_DIR), `${basename(process.env.MOON_TEST_PROFILE_DIR)}-electron`)
 +  : join(app.getPath("appData"), "Moon-UI-Lab");
 +app.setPath("userData", labData);
 +app.setPath("sessionData", labData);
 +await import("./dist/types/apps/desktop/electron/main/main.js");
 diff --git a/package-lock.json b/package-lock.json
-index 911e8c6..26a9210 100644
+index 911e8c6..1a13285 100644
 --- a/package-lock.json
 +++ b/package-lock.json
 @@ -1,12 +1,12 @@
  {
    "name": "moon-browser",
 -  "version": "0.6.0-alpha.8",
-+  "version": "0.6.0-alpha.8.lab.3",
++  "version": "0.6.0-alpha.8.lab.4",
    "lockfileVersion": 3,
    "requires": true,
    "packages": {
      "": {
        "name": "moon-browser",
 -      "version": "0.6.0-alpha.8",
-+      "version": "0.6.0-alpha.8.lab.3",
++      "version": "0.6.0-alpha.8.lab.4",
        "license": "MIT",
        "workspaces": [
          "apps/desktop",
-@@ -29,7 +29,7 @@
-         "@typescript-eslint/eslint-plugin": "^8.40.0",
-         "@typescript-eslint/parser": "^8.40.0",
+@@ -26,10 +26,10 @@
+         "@playwright/test": "^1.55.0",
+         "@types/better-sqlite3": "^7.6.13",
+         "@types/node": "^24.0.0",
+-        "@typescript-eslint/eslint-plugin": "^8.40.0",
+-        "@typescript-eslint/parser": "^8.40.0",
++        "@typescript-eslint/eslint-plugin": "8.74.0",
++        "@typescript-eslint/parser": "8.74.0",
          "@vitest/coverage-v8": "^5.0.5",
 -        "electron": "^45.4.1",
 +        "electron": "45.5.0",
          "electron-builder": "^26.0.0",
          "eslint": "^9.0.0",
          "happy-dom": "^21.0.4",
-@@ -3330,9 +3330,9 @@
+@@ -326,23 +326,6 @@
+         "node": ">=16.4"
+       }
+     },
+-    "node_modules/@electron/universal/node_modules/balanced-match": {
+-      "version": "1.0.2",
+-      "resolved": "https://registry.npmjs.org/balanced-match/-/balanced-match-1.0.2.tgz",
+-      "integrity": "sha512-3oSeUO0TMV67hN1AmbXsK4yaqU7tjiHlbxRDZOpH0KW9+CeX4bRAaX0Anxt0tx2MrpRpWwQaPwIlISEJhYU5Pw==",
+-      "dev": true,
+-      "license": "MIT"
+-    },
+-    "node_modules/@electron/universal/node_modules/brace-expansion": {
+-      "version": "2.1.7",
+-      "resolved": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-2.1.7.tgz",
+-      "integrity": "sha512-uZbew1NqdmPDTMJ8ah1y+b+9QEJrfkXFk3RcTQw3X0jW/xRUvFKsg1CfQdSYGdTbXZWExtU3J3ccxtnfw1Fi0g==",
+-      "dev": true,
+-      "license": "MIT",
+-      "dependencies": {
+-        "balanced-match": "^1.0.0"
+-      }
+-    },
+     "node_modules/@electron/universal/node_modules/fs-extra": {
+       "version": "11.4.0",
+       "resolved": "https://registry.npmjs.org/fs-extra/-/fs-extra-11.4.0.tgz",
+@@ -358,22 +341,6 @@
+         "node": ">=14.14"
+       }
+     },
+-    "node_modules/@electron/universal/node_modules/minimatch": {
+-      "version": "9.0.9",
+-      "resolved": "https://registry.npmjs.org/minimatch/-/minimatch-9.0.9.tgz",
+-      "integrity": "sha512-OBwBN9AL4dqmETlpS2zasx+vTeWclWzkblfZk7KTA5j3jeOONz/tRCnZomUyvNg83wL5Zv9Ss6HMJXAgL8R2Yg==",
+-      "dev": true,
+-      "license": "ISC",
+-      "dependencies": {
+-        "brace-expansion": "^2.0.2"
+-      },
+-      "engines": {
+-        "node": ">=16 || 14 >=14.17"
+-      },
+-      "funding": {
+-        "url": "https://github.com/sponsors/isaacs"
+-      }
+-    },
+     "node_modules/@electron/windows-sign": {
+       "version": "1.2.2",
+       "resolved": "https://registry.npmjs.org/@electron/windows-sign/-/windows-sign-1.2.2.tgz",
+@@ -1226,6 +1193,13 @@
+         "node": ">=18.0.0"
+       }
+     },
++    "node_modules/@isaacs/nonrecursive-glob-match": {
++      "version": "1.1.0",
++      "resolved": "https://registry.npmjs.org/@isaacs/nonrecursive-glob-match/-/nonrecursive-glob-match-1.1.0.tgz",
++      "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==",
++      "dev": true,
++      "license": "BlueOak-1.0.0"
++    },
+     "node_modules/@jridgewell/resolve-uri": {
+       "version": "3.1.2",
+       "resolved": "https://registry.npmjs.org/@jridgewell/resolve-uri/-/resolve-uri-3.1.2.tgz",
+@@ -1895,17 +1869,17 @@
+       }
+     },
+     "node_modules/@typescript-eslint/eslint-plugin": {
+-      "version": "8.67.0",
+-      "resolved": "https://registry.npmjs.org/@typescript-eslint/eslint-plugin/-/eslint-plugin-8.67.0.tgz",
+-      "integrity": "sha512-Un7Heoyj65NREbKAyIrFxeM143NZpExWmy1Nep4DLeQOeLlTeumPjoNKnBrU5D5moWXbPJgRa5Uwcdu0faVNGQ==",
++      "version": "8.74.0",
++      "resolved": "https://registry.npmjs.org/@typescript-eslint/eslint-plugin/-/eslint-plugin-8.74.0.tgz",
++      "integrity": "sha512-z3KXk1+Vm+d82ZRplOoC89ho4Rf1da5ju6sx8//92GnN532U62DGPjECXkkVqtYzIv0zoJlpO39SX2Z9tk6LVw==",
+       "dev": true,
+       "license": "MIT",
+       "dependencies": {
+         "@eslint-community/regexpp": "^4.12.2",
+-        "@typescript-eslint/scope-manager": "8.67.0",
+-        "@typescript-eslint/type-utils": "8.67.0",
+-        "@typescript-eslint/utils": "8.67.0",
+-        "@typescript-eslint/visitor-keys": "8.67.0",
++        "@typescript-eslint/scope-manager": "8.74.0",
++        "@typescript-eslint/type-utils": "8.74.0",
++        "@typescript-eslint/utils": "8.74.0",
++        "@typescript-eslint/visitor-keys": "8.74.0",
+         "ignore": "^7.0.5",
+         "natural-compare": "^1.4.0",
+         "ts-api-utils": "^2.5.0"
+@@ -1918,22 +1892,22 @@
+         "url": "https://opencollective.com/typescript-eslint"
+       },
+       "peerDependencies": {
+-        "@typescript-eslint/parser": "^8.67.0",
++        "@typescript-eslint/parser": "^8.74.0",
+         "eslint": "^8.57.0 || ^9.0.0 || ^10.0.0",
+         "typescript": ">=4.8.4 <6.1.0"
+       }
+     },
+     "node_modules/@typescript-eslint/parser": {
+-      "version": "8.67.0",
+-      "resolved": "https://registry.npmjs.org/@typescript-eslint/parser/-/parser-8.67.0.tgz",
+-      "integrity": "sha512-fUBfTuuEulWqX6V8+O3PtScV01tzYYRUDTAirHFKoRAt7nOzoGiPt0M/bB47wWNy0coOOcgEwAMUtBpykMxl6w==",
++      "version": "8.74.0",
++      "resolved": "https://registry.npmjs.org/@typescript-eslint/parser/-/parser-8.74.0.tgz",
++      "integrity": "sha512-ecr8AYdig7avVkxaHdQvxHnIJ/mOyliO4Gv/uWF8q69vBew/z3sexqBwHUZX5Vql+Ns0w4sH6gBLkICGbOvJkA==",
+       "dev": true,
+       "license": "MIT",
+       "dependencies": {
+-        "@typescript-eslint/scope-manager": "8.67.0",
+-        "@typescript-eslint/types": "8.67.0",
+-        "@typescript-eslint/typescript-estree": "8.67.0",
+-        "@typescript-eslint/visitor-keys": "8.67.0",
++        "@typescript-eslint/scope-manager": "8.74.0",
++        "@typescript-eslint/types": "8.74.0",
++        "@typescript-eslint/typescript-estree": "8.74.0",
++        "@typescript-eslint/visitor-keys": "8.74.0",
+         "debug": "^4.4.3"
+       },
+       "engines": {
+@@ -1949,14 +1923,14 @@
+       }
+     },
+     "node_modules/@typescript-eslint/project-service": {
+-      "version": "8.67.0",
+-      "resolved": "https://registry.npmjs.org/@typescript-eslint/project-service/-/project-service-8.67.0.tgz",
+-      "integrity": "sha512-cvE8c7ulYeXN9fYuszhCeCsbzyVEXuhrRCybnBre7TUmqb5nRmBfQAwCj0O3WJFDeyAZt4VYv51vMCC9LHSdYw==",
++      "version": "8.74.0",
++      "resolved": "https://registry.npmjs.org/@typescript-eslint/project-service/-/project-service-8.74.0.tgz",
++      "integrity": "sha512-z/mymuE+JlEeSFIv3Mo70EvgG1Zz74Hl0IDfExfXutARAP834bt+MppTD7mVAwmZO0GdxdOAi0jbTam749eH6g==",
+       "dev": true,
+       "license": "MIT",
+       "dependencies": {
+-        "@typescript-eslint/tsconfig-utils": "^8.67.0",
+-        "@typescript-eslint/types": "^8.67.0",
++        "@typescript-eslint/tsconfig-utils": "^8.74.0",
++        "@typescript-eslint/types": "^8.74.0",
+         "debug": "^4.4.3"
+       },
+       "engines": {
+@@ -1971,14 +1945,14 @@
+       }
+     },
+     "node_modules/@typescript-eslint/scope-manager": {
+-      "version": "8.67.0",
+-      "resolved": "https://registry.npmjs.org/@typescript-eslint/scope-manager/-/scope-manager-8.67.0.tgz",
+-      "integrity": "sha512-EgvsleTwS4E+WzzSvem8fAUubLwatMNF1B5hHSLQxcvs7q2dtRhGyujHwLJSYlG41niJ7GP24Aha2+0mb1b2kg==",
++      "version": "8.74.0",
++      "resolved": "https://registry.npmjs.org/@typescript-eslint/scope-manager/-/scope-manager-8.74.0.tgz",
++      "integrity": "sha512-kpOdpu4CpWN5U38ox3f727DwWRBtUAVhyUJtqTBYe5gf2wYoxac7PgKP14txrxN7ICVtcjlLdzjqfRgpSnDKvQ==",
+       "dev": true,
+       "license": "MIT",
+       "dependencies": {
+-        "@typescript-eslint/types": "8.67.0",
+-        "@typescript-eslint/visitor-keys": "8.67.0"
++        "@typescript-eslint/types": "8.74.0",
++        "@typescript-eslint/visitor-keys": "8.74.0"
+       },
+       "engines": {
+         "node": "^18.18.0 || ^20.9.0 || >=21.1.0"
+@@ -1989,9 +1963,9 @@
+       }
+     },
+     "node_modules/@typescript-eslint/tsconfig-utils": {
+-      "version": "8.67.0",
+-      "resolved": "https://registry.npmjs.org/@typescript-eslint/tsconfig-utils/-/tsconfig-utils-8.67.0.tgz",
+-      "integrity": "sha512-vV+LUSv5njUWsknE71fqKTlXUva+R76SaeORd6Zojcunk/6DvKFXONU3BrAs2H49mbygUXt6gbYunzwqNwlhdg==",
++      "version": "8.74.0",
++      "resolved": "https://registry.npmjs.org/@typescript-eslint/tsconfig-utils/-/tsconfig-utils-8.74.0.tgz",
++      "integrity": "sha512-p07wAuaS6BjCYgOSXKJi4YhvTnAf7fiG37e9THcpnYaQEt2QiTTYZWKwUFNgeRiywiMudazhzgddAirZ0GgHtQ==",
+       "dev": true,
+       "license": "MIT",
+       "engines": {
+@@ -2006,15 +1980,15 @@
+       }
+     },
+     "node_modules/@typescript-eslint/type-utils": {
+-      "version": "8.67.0",
+-      "resolved": "https://registry.npmjs.org/@typescript-eslint/type-utils/-/type-utils-8.67.0.tgz",
+-      "integrity": "sha512-aVWDXbRmdXO9siTfX4ditQI1T9+zVcNazT48EJCD0v40/9RIFoUgZ05CmGEq9H2gixRpjUn/iplwvlcvutJW/Q==",
++      "version": "8.74.0",
++      "resolved": "https://registry.npmjs.org/@typescript-eslint/type-utils/-/type-utils-8.74.0.tgz",
++      "integrity": "sha512-CV3Y3la8l3F9ANfxcfpgSSiQgJTe4IeLEoZV4O/gcW86Ugp8X6SKiQ0vm+QegXaRIbbDMokZZSF3A1CgiU/kPw==",
+       "dev": true,
+       "license": "MIT",
+       "dependencies": {
+-        "@typescript-eslint/types": "8.67.0",
+-        "@typescript-eslint/typescript-estree": "8.67.0",
+-        "@typescript-eslint/utils": "8.67.0",
++        "@typescript-eslint/types": "8.74.0",
++        "@typescript-eslint/typescript-estree": "8.74.0",
++        "@typescript-eslint/utils": "8.74.0",
+         "debug": "^4.4.3",
+         "ts-api-utils": "^2.5.0"
+       },
+@@ -2031,9 +2005,9 @@
+       }
+     },
+     "node_modules/@typescript-eslint/types": {
+-      "version": "8.67.0",
+-      "resolved": "https://registry.npmjs.org/@typescript-eslint/types/-/types-8.67.0.tgz",
+-      "integrity": "sha512-sBtgslww8nsMYUjhdPBiSyUqSzT8uR6g93A2QXnQC8+cGdjz0CyaOdqHDRJb1AtORbZCNUJBBeFA/tNR2uQmww==",
++      "version": "8.74.0",
++      "resolved": "https://registry.npmjs.org/@typescript-eslint/types/-/types-8.74.0.tgz",
++      "integrity": "sha512-MpnMrJCVNpP1iVL8NiHkQZgQqIMBH5ewDGUPBh1pqQXwFtMFjsl1M03QcYPXmv6stCKEiF0PN7CGbU1ZbXFzEA==",
+       "dev": true,
+       "license": "MIT",
+       "engines": {
+@@ -2045,18 +2019,18 @@
+       }
+     },
+     "node_modules/@typescript-eslint/typescript-estree": {
+-      "version": "8.67.0",
+-      "resolved": "https://registry.npmjs.org/@typescript-eslint/typescript-estree/-/typescript-estree-8.67.0.tgz",
+-      "integrity": "sha512-EKQBCE9yNlRJYm7jdTW5AhDacDUmSwQb0FAJAmK2EKYrNXIsa2vxcSZx6PvJ/dEdI6lS+Y9W+EXckLj0iPFGcw==",
++      "version": "8.74.0",
++      "resolved": "https://registry.npmjs.org/@typescript-eslint/typescript-estree/-/typescript-estree-8.74.0.tgz",
++      "integrity": "sha512-wL348k6l92DNG+kPP5rVpKwNBoz7a3xRZy3TPKc1uymQttd7u7gcMv3eENmcuh4CjC4mO3FTM0DYstFXMyDLuw==",
+       "dev": true,
+       "license": "MIT",
+       "dependencies": {
+-        "@typescript-eslint/project-service": "8.67.0",
+-        "@typescript-eslint/tsconfig-utils": "8.67.0",
+-        "@typescript-eslint/types": "8.67.0",
+-        "@typescript-eslint/visitor-keys": "8.67.0",
++        "@typescript-eslint/project-service": "8.74.0",
++        "@typescript-eslint/tsconfig-utils": "8.74.0",
++        "@typescript-eslint/types": "8.74.0",
++        "@typescript-eslint/visitor-keys": "8.74.0",
+         "debug": "^4.4.3",
+-        "minimatch": "^10.2.2",
++        "minimatch": "^11.0.1",
+         "semver": "^7.7.3",
+         "tinyglobby": "^0.2.15",
+         "ts-api-utils": "^2.5.0"
+@@ -2069,20 +2043,26 @@
+         "url": "https://opencollective.com/typescript-eslint"
+       },
+       "peerDependencies": {
++        "@typescript/native": "npm:typescript@>=7.1.0-dev.20261009.1 || >=7.1.0-beta <7.1.0-dev",
+         "typescript": ">=4.8.4 <6.1.0"
++      },
++      "peerDependenciesMeta": {
++        "@typescript/native": {
++          "optional": true
++        }
+       }
+     },
+     "node_modules/@typescript-eslint/utils": {
+-      "version": "8.67.0",
+-      "resolved": "https://registry.npmjs.org/@typescript-eslint/utils/-/utils-8.67.0.tgz",
+-      "integrity": "sha512-U9D1FdwEWBwok3hxxSdhclMb0twvt9QnjIQ0VfQ1AiX2epnpSgv2ubVDsayOFyY8K6FX+AQ7E0FKWVG3iKsj1A==",
++      "version": "8.74.0",
++      "resolved": "https://registry.npmjs.org/@typescript-eslint/utils/-/utils-8.74.0.tgz",
++      "integrity": "sha512-IpWXPxXXomzxyTcvjhZJexgdvtTR1TooLAPpuxzaGqQ8BHll1lf4Ysp/BTE/l0U5TJ+x1j7B4bEM8pLRrvY+XA==",
+       "dev": true,
+       "license": "MIT",
+       "dependencies": {
+         "@eslint-community/eslint-utils": "^4.9.1",
+-        "@typescript-eslint/scope-manager": "8.67.0",
+-        "@typescript-eslint/types": "8.67.0",
+-        "@typescript-eslint/typescript-estree": "8.67.0"
++        "@typescript-eslint/scope-manager": "8.74.0",
++        "@typescript-eslint/types": "8.74.0",
++        "@typescript-eslint/typescript-estree": "8.74.0"
+       },
+       "engines": {
+         "node": "^18.18.0 || ^20.9.0 || >=21.1.0"
+@@ -2097,13 +2077,13 @@
+       }
+     },
+     "node_modules/@typescript-eslint/visitor-keys": {
+-      "version": "8.67.0",
+-      "resolved": "https://registry.npmjs.org/@typescript-eslint/visitor-keys/-/visitor-keys-8.67.0.tgz",
+-      "integrity": "sha512-fkv8dHRDqfGtTHuJeebdrQ7cX6Ad4WAS00rgHh9UGvMycF1mjBfsxry1XsLIFhWZ6Judlh6UdzK+TYlbpCXgnA==",
++      "version": "8.74.0",
++      "resolved": "https://registry.npmjs.org/@typescript-eslint/visitor-keys/-/visitor-keys-8.74.0.tgz",
++      "integrity": "sha512-XSZmOtMUbWCBIM+2BK134FyMFxmll1mW2mPLk/PSwYQYzGIPMgJAqL929U4qXVizLv7Xq5b7r41/o7Ombuwk0g==",
+       "dev": true,
+       "license": "MIT",
+       "dependencies": {
+-        "@typescript-eslint/types": "8.67.0",
++        "@typescript-eslint/types": "8.74.0",
+         "eslint-visitor-keys": "^5.0.0"
+       },
+       "engines": {
+@@ -3330,9 +3310,9 @@
        }
      },
      "node_modules/electron": {
@@ -358,27 +1058,72 @@ index 911e8c6..26a9210 100644
        "license": "MIT",
        "dependencies": {
          "@electron-internal/extract-zip": "^1.0.1",
+@@ -5252,13 +5232,14 @@
+       }
+     },
+     "node_modules/minimatch": {
+-      "version": "10.2.6",
+-      "resolved": "https://registry.npmjs.org/minimatch/-/minimatch-10.2.6.tgz",
+-      "integrity": "sha512-vpLQEs+VLCr1nU0BXS07maYoFwlDAH0gngQuuttxIwutDFEMHq2blX+8vpgxDdK3J1PwjCJiep77OitTZ4Ll1A==",
++      "version": "11.0.1",
++      "resolved": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.1.tgz",
++      "integrity": "sha512-t+Vn6DX4wPCxS23y03C0uhF7S1jpi1GfqPrnlEipCJaA2ykiNbMkVlDutZtmvLfRcUN6R8AYVlzTsQrT4RZoLQ==",
+       "dev": true,
+       "license": "BlueOak-1.0.0",
+       "dependencies": {
+-        "brace-expansion": "^5.0.8"
++        "@isaacs/nonrecursive-glob-match": "^1.0.1",
++        "brace-expansion": "^5.0.12"
+       },
+       "engines": {
+         "node": "18 || 20 || >=22"
 diff --git a/package.json b/package.json
-index 9ac504f..681c0e3 100644
+index 9ac504f..6333c55 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,6 +1,6 @@
  {
    "name": "moon-browser",
 -  "version": "0.6.0-alpha.8",
-+  "version": "0.6.0-alpha.8.lab.3",
++  "version": "0.6.0-alpha.8.lab.4",
    "description": "Moon Browser — ergonomic, privacy-conscious and highly customizable desktop browser.",
    "desktopName": "moon-browser.desktop",
    "private": true,
-@@ -80,7 +80,7 @@
-     "@typescript-eslint/eslint-plugin": "^8.40.0",
-     "@typescript-eslint/parser": "^8.40.0",
+@@ -77,10 +77,10 @@
+     "@playwright/test": "^1.55.0",
+     "@types/better-sqlite3": "^7.6.13",
+     "@types/node": "^24.0.0",
+-    "@typescript-eslint/eslint-plugin": "^8.40.0",
+-    "@typescript-eslint/parser": "^8.40.0",
++    "@typescript-eslint/eslint-plugin": "8.74.0",
++    "@typescript-eslint/parser": "8.74.0",
      "@vitest/coverage-v8": "^5.0.5",
 -    "electron": "^45.4.1",
 +    "electron": "45.5.0",
      "electron-builder": "^26.0.0",
      "eslint": "^9.0.0",
      "happy-dom": "^21.0.4",
+@@ -92,5 +92,8 @@
+   "allowScripts": {
+     "better-sqlite3@12.11.1": true,
+     "esbuild@0.28.2": true
++  },
++  "overrides": {
++    "minimatch@>=7.0.0 <11.0.1": "11.0.1"
+   }
+ }
+diff --git a/preload.cjs b/preload.cjs
+index 588aeb9..f18335a 100644
+--- a/preload.cjs
++++ b/preload.cjs
+@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld("moonBrowser", Object.freeze({
+   openUpdatePage: () => invoke("updates:open-page"),
+   onUpdateState: listener => subscribe("updates:state", listener),
+   windowAction: action => invoke("browser:window-action", action),
++  capturePage: () => invoke("browser:capture-page"),
+   createTab: (url, workspaceId) => invoke("browser:create-tab", {
+     ...(url ? { url } : {}),
+     ...(workspaceId ? { workspaceId } : {})
 diff --git a/scripts/check-simulation-panel.mjs b/scripts/check-simulation-panel.mjs
 new file mode 100644
 index 0000000..469d26a
@@ -495,9 +1240,85 @@ index 0000000..c8a8fa9
 +  await page.screenshot({path:'lab-evidence/settings.png'});
 +  console.log(JSON.stringify({title:await page.title(),url:page.url(),shell:await page.locator('.moon-browser-shell').count()}));
 +} finally { await app.close(); }
+diff --git a/scripts/lab-quality.mjs b/scripts/lab-quality.mjs
+new file mode 100644
+index 0000000..456e41a
+--- /dev/null
++++ b/scripts/lab-quality.mjs
+@@ -0,0 +1,70 @@
++/* global process, console, setTimeout, window, innerWidth, innerHeight, document */
++import { Buffer } from 'node:buffer';
++import { _electron as electron, expect } from '@playwright/test';
++import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
++import { tmpdir } from 'node:os';
++import { join, resolve } from 'node:path';
++const output=resolve('lab-evidence');await mkdir(output,{recursive:true});
++const directory=await mkdtemp(join(tmpdir(),'moon-lab-quality-'));
++const app=await electron.launch({args:[`--user-data-dir=${join(directory,'electron')}`,'.'],env:{...process.env,NODE_ENV:'test',MOON_TEST_OFFLINE:'1',MOON_TEST_PROFILE_DIR:join(directory,'profile')}});
++const failures=[];const evidence={date:'2026-11-30',method:'Development Electron, clean synthetic profile; not an installed package or external-service test.',samples:[],checks:[]};
++const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
++try{
++  await app.firstWindow();await expect.poll(()=>app.windows().some(p=>p.url().endsWith('/index.html'))).toBe(true);
++  const page=app.windows().find(p=>p.url().endsWith('/index.html'));await page.waitForLoadState('load');
++  await page.getByLabel('Pular configuração inicial').click();
++  await expect(page.getByRole('button',{name:'Personalizar meu Moon',exact:true})).toBeVisible();
++  await page.getByRole('button',{name:'Personalizar meu Moon',exact:true}).click();
++  await expect(page.getByRole('dialog',{name:'Sua barra, do seu jeito'})).toBeVisible();
++  const close=()=>page.getByRole('button',{name:'Fechar painel rápido',exact:true}).click();
++  await close();evidence.checks.push('Discoverable Home entry opens quick settings.');
++  // Exercise the real IPC/capture/save path with a synthetic document and a mocked OS chooser.
++  const target=join(output,'native-page-capture.png');
++  await app.evaluate(({dialog},target)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:target});},target);
++  expect(await page.evaluate(()=>window.moonBrowser.capturePage())).toBe(true);
++  const png=await readFile(target);expect(png.subarray(0,8).toString('hex')).toBe('89504e470d0a1a0a');expect(png.readUInt32BE(16)).toBeGreaterThan(100);
++  await app.evaluate(({dialog})=>{dialog.showSaveDialog=async()=>({canceled:true,filePath:''});});
++  expect(await page.evaluate(()=>window.moonBrowser.capturePage())).toBe(false);
++  evidence.checks.push('Real Home PNG capture via trusted IPC, explicit synthetic save path; cancellation returns false. OS chooser mocked, not manually tested.');
++  const open=()=>page.getByRole('button',{name:'Configurar barra lateral',exact:true}).click();
++  const apply=async preset=>{await open();await page.getByLabel('Estilo da interface',{exact:true}).selectOption(preset);await page.getByRole('button',{name:'Aplicar preset',exact:true}).click();await expect(page.locator('.moon-lunar-lab')).toHaveAttribute('data-lab-mode',preset);await close();};
++  // Idle UI-only samples, 3 passes with reversed order to expose order sensitivity.
++  const modes=['minimal','classic','focus','gamer','custom'];
++  for(let pass=0;pass<3;pass++)for(const preset of pass===1?[...modes].reverse():modes){
++    await apply(preset);await pause(200);
++    await app.evaluate(({app})=>app.getAppMetrics());
++    for(let sample=0;sample<3;sample++){await pause(500);const metrics=await app.evaluate(({app})=>{const m=app.getAppMetrics();return{processes:m.length,workingSetMiB:m.reduce((n,p)=>n+p.memory.workingSetSize,0)/1024,cpuPercentSum:m.reduce((n,p)=>n+p.cpu.percentCPUUsage,0)};});evidence.samples.push({preset,pass,sample,...metrics});}
++  }
++  evidence.version=await app.evaluate(({app})=>app.getVersion());
++  await apply('minimal');
++  await page.getByRole('textbox',{name:'Pesquisar com o Moon'}).fill('Consulta fictícia que deve permanecer local');
++  await page.getByRole('button',{name:'Pesquisar na web',exact:true}).click();
++  await expect(page.getByRole('textbox',{name:'Pesquisar com o Moon'})).toHaveValue('Consulta fictícia que deve permanecer local');
++  evidence.checks.push('Offline search keeps query, does not claim a result.');
++  const canonical=await page.evaluate(()=>window.moonBrowser.loadCustomization());canonical.global.appearance.mode='light';await page.evaluate(d=>window.moonBrowser.commitCustomization(d),canonical);await page.reload();await expect(page.locator('html')).toHaveAttribute('data-moon-theme','light');
++  await page.emulateMedia({reducedMotion:'reduce'});
++  await app.evaluate(({BrowserWindow})=>{const win=BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().endsWith('/index.html'));win.setSize(800,700);});
++  for(const zoom of [1,2]){
++    await app.evaluate(({BrowserWindow},zoom)=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().endsWith('/index.html')).webContents.setZoomFactor(zoom),zoom);
++    await open();await expect(page.getByRole('dialog',{name:'Sua barra, do seu jeito'})).toBeVisible();
++    const bounds=await page.getByRole('dialog').evaluate(el=>{const r=el.getBoundingClientRect();return{x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:innerWidth,height:innerHeight};});
++    if(bounds.x<-.5||bounds.y<-.5||bounds.right>bounds.width+.5||bounds.bottom>bounds.height+.5)failures.push({zoom,bounds});
++    const first=page.getByRole('button',{name:'Fechar painel rápido',exact:true});await first.focus();await page.keyboard.press('Shift+Tab');expect(await page.getByRole('dialog').evaluate(el=>el.contains(document.activeElement))).toBe(true);
++    await first.focus();await page.locator('.moon-lab-panel-body').evaluate(el=>{el.scrollTop=0;});
++    expect(await first.evaluate(el=>{const r=el.getBoundingClientRect();return r.x>=0&&r.right<=innerWidth&&r.y>=0&&r.bottom<=innerHeight;})).toBe(true);
++    expect(await page.locator('.moon-lab-panel-header h2').evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
++    const screenshot = await app.evaluate(async ({BrowserWindow})=>{
++      const win=BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().endsWith('/index.html'));
++      return (await win.webContents.capturePage()).toPNG().toString('base64');
++    });
++    await writeFile(join(output,`light-800-zoom-${zoom}.png`),Buffer.from(screenshot,'base64'));
++    await page.keyboard.press('Escape');await expect(page.getByRole('dialog')).toHaveCount(0);
++  }
++  evidence.checks.push('Light, reduced motion, 800×700 at 100% and 200%: panel within viewport; keyboard wrap and Escape tested. Not a screen-reader or WCAG certification.');
++  expect(failures).toEqual([]);
++}finally{await app.close();
++  const median=values=>{const s=[...values].sort((a,b)=>a-b);return s[Math.floor(s.length/2)];};
++  evidence.summary=['minimal','classic','focus','gamer','custom'].map(preset=>{const rows=evidence.samples.filter(x=>x.preset===preset);return{preset,samples:rows.length,medianWorkingSetMiB:rows.length?Math.round(median(rows.map(x=>x.workingSetMiB))*10)/10:null,medianCpuPercentSum:rows.length?Math.round(median(rows.map(x=>x.cpuPercentSum))*100)/100:null};});
++  evidence.limits=['Idle Home only; no sites, many tabs, media or long-running benchmark.','Sum of process working sets may count shared memory more than once; not unique physical RAM.','CPU metric is the sum reported by Electron processes; not a normalized whole-machine utilization metric.','One process session, three passes; background activity and warm-up affect results. No performance ranking or 3-month reliability claim.'];
++  evidence.failures=failures;await writeFile(join(output,'quality-metrics.json'),JSON.stringify(evidence,null,2));console.log(JSON.stringify({checks:evidence.checks,summary:evidence.summary,failures}));
++}
 diff --git a/scripts/simulate-ui-cohort.mjs b/scripts/simulate-ui-cohort.mjs
 new file mode 100644
-index 0000000..7072f60
+index 0000000..8ea0091
 --- /dev/null
 +++ b/scripts/simulate-ui-cohort.mjs
 @@ -0,0 +1,96 @@
@@ -515,7 +1336,7 @@ index 0000000..7072f60
 +  extensions:{title:'Extensões',status:'indisponível nesta edição',evidence:'CAP02',gap:'depender de uma extensão que não pode instalar',improve:'Validar um catálogo pequeno com permissões e compatibilidade antes de ampliar.'},
 +  ai:{title:'IA de pesquisa e resumo',status:'indisponível nesta edição',evidence:'CAP03',gap:'a caixa de conversa não executar a tarefa esperada',improve:'Diferenciar pesquisa web de IA e conectar um provedor com consentimento antes de anunciar resumos.'},
 +  mcp:{title:'Ferramentas MCP',status:'indisponível nesta edição',evidence:'CAP04',gap:'não conseguir conectar suas ferramentas ao navegador',improve:'Projetar autorização por ferramenta, escopo e registro de ações.'},
-+  snapshot:{title:'Captura instantânea',status:'indisponível nesta edição',evidence:'CAP05',gap:'não conseguir capturar e exportar a página pelo botão',improve:'Captura nativa com seleção da área, prévia e salvamento explícito.'},
++  snapshot:{title:'Captura instantânea',status:'implementação automatizada do viewport; recorte e diálogo manual não homologados',evidence:'CAP05',gap:'precisar de recorte ou anotação além do PNG do viewport disponível',improve:'Validar diálogo nativo com pessoas e priorizar recorte/anotação após a captura básica.'},
 +  media:{title:'Reprodução multimídia integrada',status:'indisponível nesta edição',evidence:'CAP06',gap:'o painel oferecer atalhos e não um player integrado',improve:'Explicar o comportamento atual e validar sessões/player separadamente.'},
 +  passwords:{title:'Senhas, passkeys e autenticação',status:'não homologado nesta pesquisa',evidence:'UNK01',gap:'não ter evidência de compatibilidade com seu fluxo de login',improve:'Matriz de autenticação com contas de teste autorizadas, sem exportar credenciais.'},
 +  drm:{title:'Vídeo protegido e chamadas',status:'não homologado nesta pesquisa',evidence:'UNK02',gap:'não saber se codecs, DRM, câmera e compartilhamento atendem seu fluxo',improve:'Homologar fornecedores, licenças, permissões e dispositivos em cenários controlados.'},
@@ -583,10 +1404,10 @@ index 0000000..7072f60
 +  const alt={};for(const p of participant){const state=p.requisito_principal===feature?'continuidade hipotética':p.cenario_b_online_hipotetico.status;alt[state]=(alt[state]||0)+1;}
 +  return{cenario:`Supondo ${issues[feature].title} resolvido e aceito`,counts:alt,limite:'Mudança mecânica das regras. Não é previsão de ganho de retenção; pode haver outros bloqueios não modelados.'};
 +})];
-+const evidenceFiles={LAB00:'apps/desktop/electron/main/main.ts',UI01:'ui/lab/lab-chrome.ts',UI02:'ui/lab/lab-presets.ts',CAP01:'docs/UI-LAB-R2.md',CAP02:'config/feature-flags.ts',CAP03:'config/feature-flags.ts',CAP04:'docs/UI-LAB-R2.md',CAP05:'docs/UI-LAB-R2.md',CAP06:'ui/lab/lab-chrome.ts',UNK01:'docs/releases/next-update-readiness-2026-11-27.md',UNK02:'docs/releases/next-update-readiness-2026-11-27.md',UNK03:'docs/UI-LAB-R2.md',UNK04:'docs/UI-LAB-R2.md',UNK05:'docs/releases/next-update-readiness-2026-11-27.md',UNK06:'docs/releases/next-update-readiness-2026-11-27.md',REL01:'docs/LUNAR-LAB-HANDOFF.md'};
++const evidenceFiles={LAB00:'apps/desktop/electron/main/main.ts',UI01:'ui/lab/lab-chrome.ts',UI02:'ui/lab/lab-presets.ts',CAP01:'docs/UI-LAB-R2.md',CAP02:'config/feature-flags.ts',CAP03:'config/feature-flags.ts',CAP04:'docs/UI-LAB-R2.md',CAP05:'docs/UI-LAB-R4.md',CAP06:'ui/lab/lab-chrome.ts',UNK01:'docs/releases/next-update-readiness-2026-11-27.md',UNK02:'docs/releases/next-update-readiness-2026-11-27.md',UNK03:'docs/UI-LAB-R2.md',UNK04:'docs/UI-LAB-R4.md',UNK05:'docs/UI-LAB-R4.md',UNK06:'docs/UI-LAB-R4.md',REL01:'docs/LUNAR-LAB-HANDOFF.md'};
 +const provenance=[];
 +for(const [id,path]of Object.entries(evidenceFiles)){try{const bytes=await readFile(path);provenance.push({id,path,sha256:createHash('sha256').update(bytes).digest('hex'),limite:id.startsWith('UNK')?'ausência de homologação nesta pesquisa; não é prova de defeito':'fonte local; comportamento só confirmado onde há teste real citado'});}catch{provenance.push({id,path,status:'pendente: arquivo ainda não encontrado; não promover capacidade a verificada'});}}
-+const method={tipo:'EXERCÍCIO SINTÉTICO, NÃO PESQUISA COM USUÁRIOS',data:'2026-11-30',amostra:'100 personas fictícias intencionais; 10 contextos × 10 objetivos. Sem representatividade estatística.',execucao:'Script determinístico local, sem acessar sites, criar contas, chamar modelos ou executar três meses de navegação.',versao:'Lab3 0.6.0-alpha.8.lab.3; capacidades e limites do código local, sem observação de usuários. Reexecutar para atualizar hashes quando o código mudar.',premissas:{A:'Edição offline literal: todos os 100 roteiros ficam bloqueados para navegação padrão desde o primeiro acesso web.',B:'Hipótese contrafactual: restrição offline removida e navegação básica disponível; todas as outras lacunas e incertezas permanecem.'},regra:'Necessidade não homologada → indeterminado. Função indisponível e inegociável → saída hipotética em data roteirizada. Função indisponível tolerada → uso secundário. Demais → continuidade condicional.',datas:'Dias 7/14/30/45 escolhidos para variar os roteiros; não estimativas de tempo até abandono.',limites:['Nenhum sentimento é relato real. As reações são texto roteirizado.','Nenhuma estatística é previsão comercial, satisfação, NPS ou retenção.','Não há medição de RAM, CPU, bateria, crashes, latência, DRM, SSO ou passkeys.','O foco de cada persona em uma necessidade principal reduz a complexidade e pode subestimar múltiplos bloqueios.','A conclusão sobre bloqueio offline domina A e não permite comparar estéticas.','Os presets novos não têm eficácia de usabilidade comprovada por existirem no código.']};
++const method={tipo:'EXERCÍCIO SINTÉTICO, NÃO PESQUISA COM USUÁRIOS',data:'2026-11-30',amostra:'100 personas fictícias intencionais; 10 contextos × 10 objetivos. Sem representatividade estatística.',execucao:'Script determinístico local, sem acessar sites, criar contas, chamar modelos ou executar três meses de navegação.',versao:'Lab4 0.6.0-alpha.8.lab.4; capacidades e limites do código local, sem observação de usuários. Reexecutar para atualizar hashes quando o código mudar.',premissas:{A:'Edição offline literal: todos os 100 roteiros ficam bloqueados para navegação padrão desde o primeiro acesso web.',B:'Hipótese contrafactual: restrição offline removida e navegação básica disponível; todas as outras lacunas e incertezas permanecem.'},regra:'Necessidade não homologada → indeterminado. Função indisponível e inegociável → saída hipotética em data roteirizada. Função indisponível tolerada → uso secundário. Demais → continuidade condicional.',datas:'Dias 7/14/30/45 escolhidos para variar os roteiros; não estimativas de tempo até abandono.',limites:['Nenhum sentimento é relato real. As reações são texto roteirizado.','Nenhuma estatística é previsão comercial, satisfação, NPS ou retenção.','Não há medição de RAM, CPU, bateria, crashes, latência, DRM, SSO ou passkeys.','O foco de cada persona em uma necessidade principal reduz a complexidade e pode subestimar múltiplos bloqueios.','A conclusão sobre bloqueio offline domina A e não permite comparar estéticas.','Os presets novos não têm eficácia de usabilidade comprovada por existirem no código.']};
 +await mkdir(resolve(out,'personas'),{recursive:true});
 +const markdown=p=>`# ${p.id} — ${p.coorte}\n\n> Persona fictícia e julgamento roteirizado. Não é depoimento de uma pessoa nem uso real por 90 dias.\n\n${p.descricao}\n\n## Configuração e contexto\n\n- Ambiente: ${p.ambiente.hardware}; ${p.ambiente.resolucao}; ${p.ambiente.abas} abas; ${p.ambiente.apoio}.\n- Habilidade: ${p.habilidade}.\n- Visual desejado: ${p.visual.base_desejada}; efetivo no roteiro: ${p.visual.base_no_roteiro}.\n- Organização: ${p.visual.posicoes}; densidade ${p.visual.densidade}.\n- Wallpaper: ${p.visual.wallpaper}; cores ${p.visual.paleta}.\n- Sites previstos, não acessados: ${p.sites_previstos.join(', ')}.\n- Necessidade: ${issues[p.requisito_principal].title}; ${p.inegociavel?'inegociável':'aceita alternativa temporária'}.\n\n## Três meses roteirizados\n\n${p.meses.map(m=>`### Mês ${m.mes} — dias ${m.dias}\n\n${m.jornada}`).join('\n\n')}\n\n## Julgamento individual fictício\n\n- Gostaria muito: ${p.gosta_muito.join('; ')}.\n- Detestaria: ${p.detesta_no_roteiro.join(' ')}\n- Sentiria falta: ${p.sente_falta.join('; ')}.\n- Edição offline real: ${p.cenario_a_lab_atual.veredito}. ${p.cenario_a_lab_atual.motivo}\n- Cenário online hipotético: **${p.cenario_b_online_hipotetico.status}**${p.cenario_b_online_hipotetico.dia_saida_roteirizado?` no dia roteirizado ${p.cenario_b_online_hipotetico.dia_saida_roteirizado}`:''}.\n- Motivo: ${p.cenario_b_online_hipotetico.motivo}.\n- Condição para voltar: ${p.cenario_b_online_hipotetico.criterio_retorno}\n- Evidência de capacidade/limite, não de emoção: ${p.evidencias.join(', ')}.\n\n## Como validar ou refutar\n\n${p.teste_para_refutar}\n`;
 +for(const p of participant)await writeFile(resolve(out,'personas',`${p.id}.md`),markdown(p),'utf8');
@@ -597,22 +1418,189 @@ index 0000000..7072f60
 +const cards=participant.map(p=>`<details data-search="${esc(`${p.id} ${p.coorte} ${p.objetivo} ${issues[p.requisito_principal].title} ${p.cenario_b_online_hipotetico.status} ${p.visual.base_desejada}`.toLowerCase())}"><summary><strong>${p.id}</strong> ${esc(p.coorte)} — ${esc(p.objetivo)} <span>${esc(p.cenario_b_online_hipotetico.status)}</span></summary><article><p><b>Persona fictícia.</b> ${esc(p.descricao)}</p><p>${esc(p.ambiente.hardware)}; ${esc(p.ambiente.resolucao)}; ${p.ambiente.abas} abas; ${esc(p.ambiente.apoio)}.</p><p>Visual desejado: ${esc(p.visual.base_desejada)}; no roteiro: ${esc(p.visual.base_no_roteiro)}. ${esc(p.visual.posicoes)}. Wallpaper: ${esc(p.visual.wallpaper)}; paleta: ${esc(p.visual.paleta)}.</p>${p.meses.map(m=>`<h3>Mês ${m.mes}</h3><p>${esc(m.jornada)}</p>`).join('')}<h3>Julgamento roteirizado</h3><p><b>Gostaria:</b> ${esc(p.gosta_muito.join('; '))}.</p><p><b>Detestaria:</b> ${esc(p.detesta_no_roteiro.join(' '))}</p><p><b>Falta:</b> ${esc(p.sente_falta.join('; '))}.</p><p><b>Saída:</b> ${p.cenario_b_online_hipotetico.dia_saida_roteirizado?`dia ${p.cenario_b_online_hipotetico.dia_saida_roteirizado}, data arbitrária do roteiro`:'não atribuída; ver condição do cenário'}.</p><p><b>Para voltar:</b> ${esc(p.cenario_b_online_hipotetico.criterio_retorno)}</p><p><b>Refutar:</b> ${esc(p.teste_para_refutar)}</p><p>Fontes: ${esc(p.evidencias.join(', '))}; não são fontes de opiniões reais.</p></article></details>`).join('\n');
 +await writeFile(resolve(out,'painel.html'),`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Moon · 100 cenários sintéticos</title><style>body{font:16px/1.6 system-ui,sans-serif;background:#11141c;color:#edf0f6;max-width:1100px;margin:40px auto;padding:0 24px}h1{font-size:clamp(26px,5vw,44px);line-height:1.1}header p{max-width:85ch}.notice{border-left:4px solid #bcabff;padding:16px;background:#202431}input{font:inherit;width:100%;box-sizing:border-box;background:#202431;color:inherit;border:1px solid #8d93a0;border-radius:8px;padding:14px;margin:18px 0}details{border-top:1px solid #495160;padding:14px 0}summary{cursor:pointer}summary span{display:block;color:#c8bafa;font-size:14px;margin-left:48px}article{padding:8px 18px;max-width:90ch}h3{font-size:18px;margin-bottom:8px}b,strong{color:#f7f7ff}:focus-visible{outline:3px solid #c5b5ff;outline-offset:4px}[hidden]{display:none!important}</style><header><h1>100 formas de encontrar os limites do Moon</h1><p class="notice"><strong>Exercício sintético.</strong> Não houve 100 pessoas nem três meses de uso real. Personas, emoções, continuidade e saídas são roteiros hipotéticos. Não representam satisfação ou retenção medida.</p><p>Cenário A: a edição offline não serve para navegação padrão online. Cenário B: remove-se hipoteticamente essa restrição, mantendo lacunas e capacidades não homologadas. Resultados dependem das regras escolhidas.</p><p>${Object.entries(counts).map(([k,v])=>`${esc(k)}: ${v}`).join(' · ')}. São contagens dos roteiros, sem representatividade.</p><label for="q">Filtrar por perfil, necessidade, base ou veredito hipotético</label><input id="q" type="search" placeholder="Ex.: iniciante, gamer, indeterminado, P048"><p id="count" aria-live="polite">100 cenários</p></header><main>${cards}</main><script>const q=document.getElementById('q'),rows=[...document.querySelectorAll('details')];q.addEventListener('input',()=>{const terms=q.value.toLocaleLowerCase('pt-BR').trim().split(/\\s+/).filter(Boolean);let count=0;for(const r of rows){r.hidden=!terms.every(t=>r.dataset.search.includes(t));if(!r.hidden)count++;}document.getElementById('count').textContent=count+' cenários';});</script></html>`,'utf8');
 +console.log(JSON.stringify({personas:participant.length,counts,files:103,out,method:'deterministic synthetic scenario exercise; no real user study'}));
+diff --git a/scripts/test-lab-installer.ps1 b/scripts/test-lab-installer.ps1
+new file mode 100644
+index 0000000..84b20ee
+--- /dev/null
++++ b/scripts/test-lab-installer.ps1
+@@ -0,0 +1,26 @@
++$ErrorActionPreference = 'Stop'
++if ($env:CI -ne 'true' -or $env:GITHUB_ACTIONS -ne 'true' -or -not $env:RUNNER_TEMP) {
++    throw 'This installation check is restricted to the disposable GitHub Actions runner.'
++}
++$runnerRoot = [IO.Path]::GetFullPath($env:RUNNER_TEMP).TrimEnd('\') + '\'
++$installTarget = [IO.Path]::GetFullPath((Join-Path $runnerRoot 'moon-ui-lab-install-check'))
++if (-not $installTarget.StartsWith($runnerRoot, [StringComparison]::OrdinalIgnoreCase)) { throw 'Target outside disposable runner storage.' }
++if (Test-Path -LiteralPath $installTarget) { throw 'Installation target must not exist.' }
++$setups = @(Get-ChildItem -LiteralPath 'release-lab' -File -Filter '*Setup.exe')
++if ($setups.Count -ne 1) { throw 'Expected exactly one freshly generated installer.' }
++$installer = Start-Process -FilePath $setups[0].FullName -ArgumentList @('/S', "/D=$installTarget") -WindowStyle Hidden -Wait -PassThru
++if ($installer.ExitCode -ne 0) { throw "Installer exited $($installer.ExitCode)" }
++$binary = Join-Path $installTarget 'Moon UI Lab.exe'
++if (-not (Test-Path -LiteralPath $binary)) { throw 'Installed executable missing.' }
++if (-not (Test-Path -LiteralPath (Join-Path $installTarget 'resources\app.asar'))) { throw 'Installed app archive missing.' }
++$signature = (Get-AuthenticodeSignature -LiteralPath $binary).Status.ToString()
++$uninstallers = @(Get-ChildItem -LiteralPath $installTarget -File -Filter 'Uninstall*.exe')
++if ($uninstallers.Count -ne 1) { throw 'Uninstaller missing or ambiguous.' }
++$uninstallerPath = [IO.Path]::GetFullPath($uninstallers[0].FullName)
++if (-not $uninstallerPath.StartsWith($installTarget.TrimEnd('\')+'\', [StringComparison]::OrdinalIgnoreCase)) { throw 'Uninstaller outside expected target.' }
++$uninstaller = Start-Process -FilePath $uninstallerPath -ArgumentList '/S' -WindowStyle Hidden -Wait -PassThru
++if ($uninstaller.ExitCode -ne 0) { throw "Uninstaller exited $($uninstaller.ExitCode)" }
++for ($attempt = 0; $attempt -lt 30 -and (Test-Path -LiteralPath $binary); $attempt++) { Start-Sleep -Seconds 1 }
++if (Test-Path -LiteralPath $binary) { throw 'Uninstall did not remove the executable.' }
++@{ installerExit = $installer.ExitCode; installedArchive = $true; signature = $signature; uninstallExit = $uninstaller.ExitCode; executableRemoved = $true; scope = 'Disposable Windows runner; silent per-user install/removal only. No manual wizard, native app launch, upgrade, OS associations or publisher trust approval tested.' } |
++    ConvertTo-Json | Set-Content -Encoding utf8 'lab-evidence\installer-check.json'
+diff --git a/scripts/verify-lab-fuses.mjs b/scripts/verify-lab-fuses.mjs
+new file mode 100644
+index 0000000..b73a507
+--- /dev/null
++++ b/scripts/verify-lab-fuses.mjs
+@@ -0,0 +1,6 @@
++/* global console */
++import {getCurrentFuseWire,FuseV1Options,FuseVersion} from '@electron/fuses';
++const current=await getCurrentFuseWire('release-lab/win-unpacked/Moon UI Lab.exe');
++if(current.version!==FuseVersion.V1)throw Error('Unexpected fuse version');
++for(const [name,state]of [[FuseV1Options.RunAsNode,0x30],[FuseV1Options.EnableNodeCliInspectArguments,0x30],[FuseV1Options.EnableNodeOptionsEnvironmentVariable,0x30],[FuseV1Options.OnlyLoadAppFromAsar,0x31],[FuseV1Options.EnableEmbeddedAsarIntegrityValidation,0x31]])if(current[name]!==state)throw Error(`Fuse mismatch: ${FuseV1Options[name]}`);
++console.log('Verified five security fuses without launching the packaged app.');
+diff --git a/tests/e2e/site-compatibility.spec.ts b/tests/e2e/site-compatibility.spec.ts
+index c8a5f23..fcff0d4 100644
+--- a/tests/e2e/site-compatibility.spec.ts
++++ b/tests/e2e/site-compatibility.spec.ts
+@@ -44,7 +44,7 @@ test("keeps cookies through redirects and recovers a crashed site renderer", asy
+   const application = await electron.launch({
+     args: [...(process.env.MOON_HEADLESS === "1" ? ["--ozone-platform=headless"] : []), `--user-data-dir=${userData}`, "."],
+     cwd: process.cwd(),
+-    env: { ...process.env, NODE_ENV: "test", MOON_TEST_PROFILE_DIR: userData, MOON_TEST_OFFLINE: "1" }
++    env: { ...process.env, NODE_ENV: "test", MOON_TEST_PROFILE_DIR: userData, MOON_TEST_OFFLINE: "1", MOON_LAB_FIXTURE_ORIGIN: origin }
+   });
+   try {
+     const shell = await shellWindow(application);
+diff --git a/tests/unit/browser-permission-lifecycle.test.ts b/tests/unit/browser-permission-lifecycle.test.ts
+new file mode 100644
+index 0000000..402478a
+--- /dev/null
++++ b/tests/unit/browser-permission-lifecycle.test.ts
+@@ -0,0 +1,103 @@
++import { EventEmitter } from "node:events";
++import { afterEach, expect, it, vi } from "vitest";
++import { SitePermissionService } from "../../apps/desktop/electron/security/site-permission-service.js";
++
++const view = vi.hoisted(() => ({ contents: undefined as unknown }));
++vi.mock("electron", () => ({
++  app: { getAppPath: () => "/moon" },
++  WebContentsView: class {
++    webContents = view.contents;
++    setVisible() {}
++  }
++}));
++import { ElectronBrowserManager } from "../../apps/desktop/electron/browser/browser-manager.js";
++
++type PermissionHandler = NonNullable<Parameters<Electron.Session["setPermissionRequestHandler"]>[0]>;
++type Navigation = { isMainFrame: boolean; isSameDocument: boolean };
++
++async function harness(save = vi.fn(async () => {})) {
++  let requestPermission: PermissionHandler | undefined;
++  const session = {
++    setPermissionCheckHandler: vi.fn(),
++    setPermissionRequestHandler: (handler: PermissionHandler) => { requestPermission = handler; },
++    getUserAgent: () => "fixture",
++    setUserAgent: vi.fn()
++  };
++  let destroyed = false;
++  const contents = Object.assign(new EventEmitter(), {
++    id: 2,
++    session,
++    isDestroyed: () => destroyed,
++    close: () => { destroyed = true; contents.emit("destroyed"); },
++    navigationHistory: { canGoBack: () => false, canGoForward: () => false },
++    setWindowOpenHandler: vi.fn(),
++    getUserAgent: () => "fixture",
++    setUserAgent: vi.fn(),
++    loadURL: vi.fn(async () => {}),
++    focus: vi.fn()
++  });
++  const send = vi.fn();
++  const host = Object.assign(new EventEmitter(), {
++    webContents: { send, isDestroyed: () => false },
++    isDestroyed: () => false,
++    contentView: { addChildView: vi.fn(), removeChildView: vi.fn() }
++  });
++  const windows = { get: () => host, require: () => host, profileId: () => "profile", isGuest: () => false };
++  const permissions = new SitePermissionService();
++  await permissions.hydrate({ loadSitePermissions: async () => [], saveSitePermissions: save });
++  const browser = new ElectronBrowserManager(windows as never, undefined, undefined, undefined, () => permissions);
++  view.contents = contents;
++  await browser.createTab("window", { id: "tab", url: "https://example.test/" });
++  const request = () => {
++    const callback = vi.fn();
++    requestPermission!(contents as never, "media", callback, { requestingUrl: "https://example.test/", isMainFrame: true });
++    const [, prompt] = send.mock.calls.filter(([channel]) => channel === "browser:permission-requested").at(-1)!;
++    return { callback, id: prompt.id as string };
++  };
++  return { browser, contents, request, save };
++}
++
++afterEach(() => vi.restoreAllMocks());
++
++it.each([
++  { isMainFrame: true, isSameDocument: false },
++  { isMainFrame: false, isSameDocument: false }
++] satisfies Navigation[])("expires a pending permission when a frame starts a new document", async navigation => {
++  const { browser, contents, request, save } = await harness();
++  const { callback, id } = request();
++  contents.emit("did-start-navigation", navigation);
++  expect(callback).toHaveBeenCalledExactlyOnceWith(false);
++  await expect(browser.respondToPermission("window", id, true)).rejects.toThrow(/permission request/i);
++  expect(save).not.toHaveBeenCalled();
++});
++
++it("permits a current document after a same-document navigation", async () => {
++  const { browser, contents, request, save } = await harness();
++  const { callback, id } = request();
++  contents.emit("did-start-navigation", { isMainFrame: true, isSameDocument: true } satisfies Navigation);
++  await expect(browser.respondToPermission("window", id, true)).resolves.toBeUndefined();
++  expect(callback).toHaveBeenCalledExactlyOnceWith(true);
++  expect(save).toHaveBeenCalledTimes(1);
++});
++
++it("denies a pending permission when its tab closes", async () => {
++  const { browser, request, save } = await harness();
++  const { callback, id } = request();
++  await browser.closeTab("tab");
++  expect(callback).toHaveBeenCalledExactlyOnceWith(false);
++  await expect(browser.respondToPermission("window", id, true)).rejects.toThrow(/permission request/i);
++  expect(save).not.toHaveBeenCalled();
++});
++
++it("does not resolve the original callback twice if navigation occurs during persistence", async () => {
++  let resolve!: () => void;
++  const promise = new Promise<void>(done => { resolve = done; });
++  const { browser, contents, request } = await harness(vi.fn(() => promise));
++  const { callback, id } = request();
++  const response = browser.respondToPermission("window", id, true);
++  contents.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false } satisfies Navigation);
++  expect(callback).toHaveBeenCalledExactlyOnceWith(false);
++  resolve();
++  await expect(response).rejects.toThrow(/permission request/i);
++  expect(callback).toHaveBeenCalledExactlyOnceWith(false);
++});
 diff --git a/tests/unit/lab-chrome.test.ts b/tests/unit/lab-chrome.test.ts
 new file mode 100644
-index 0000000..ac3ead3
+index 0000000..8e91502
 --- /dev/null
 +++ b/tests/unit/lab-chrome.test.ts
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,138 @@
 +// @vitest-environment happy-dom
 +import { afterEach, expect, it, vi } from 'vitest';
 +import { installLabChrome } from '../../ui/lab/lab-chrome.js';
 +
 +afterEach(()=>{document.body.replaceChildren();localStorage.clear();});
-+function mount(){
++function mount(capture?: () => Promise<boolean>){
 +  const root=document.createElement('div');const rail=document.createElement('aside');const toolbar=document.createElement('div');const home=document.createElement('main');root.append(rail,toolbar,home);document.body.append(root);
 +  const navigate=vi.fn();const contentVisible=vi.fn(async()=>{});
-+  installLabChrome({root,rail,toolbar,home,navigate,contentVisible,settings:vi.fn(),tabs:()=>[{id:'one',title:'Minha aba',url:'moon://newtab'}],activate:vi.fn(),railControls:new Map(),presetLayout:{apply:vi.fn(async()=>null),undo:vi.fn(async()=>{})}});
-+  return {root,navigate,contentVisible};
++  const presetApply = vi.fn(async () => null);
++  installLabChrome({root,rail,toolbar,home,navigate,contentVisible,settings:vi.fn(),tabs:()=>[{id:'one',title:'Minha aba',url:'moon://newtab'}],activate:vi.fn(),railControls:new Map(),presetLayout:{apply:presetApply,undo:vi.fn(async()=>{})}, ...(capture ? {capture} : {})});
++  return {root,navigate,contentVisible,presetApply};
 +}
 +async function quick(root:HTMLElement){(root.querySelector('[aria-label="Configurar barra lateral"]') as HTMLButtonElement).click();await vi.waitFor(()=>expect(root.querySelector('[role="dialog"]')).not.toBeNull());}
 +it('defaults to Minimal and persists an explicit, reversible preset choice',async()=>{
@@ -657,6 +1645,100 @@ index 0000000..ac3ead3
 +  const {root,navigate,contentVisible}=mount();(root.querySelector('[aria-label="Moon AI · prévia"]') as HTMLButtonElement).click();await vi.waitFor(()=>expect(root.querySelector('[role="dialog"]')).not.toBeNull());
 +  expect(root.textContent).toContain('ainda não estão disponíveis');expect(contentVisible).toHaveBeenCalledWith(false);expect(navigate).not.toHaveBeenCalled();
 +});
++
++
++it('exposes customization from Home and stages a thumbnail without applying it', async () => {
++  const { root, presetApply } = mount();
++  expect(root.querySelector('.moon-lab-offline-badge')?.textContent).toBe('Laboratório offline');
++  root.querySelector<HTMLButtonElement>('[aria-label="Personalizar meu Moon"]')!.click();
++  await vi.waitFor(() => expect(root.querySelectorAll('.moon-lab-preset-card')).toHaveLength(5));
++  const focus = root.querySelector<HTMLButtonElement>('[aria-label="Prévia de Foco"]')!;
++  focus.click();
++  expect(focus.getAttribute('aria-pressed')).toBe('true');
++  expect(root.querySelector('.moon-lab-preset-description')?.textContent).toContain('Abas verticais');
++  expect(root.dataset.labMode).toBe('minimal');
++  expect(presetApply).not.toHaveBeenCalled();
++  expect(localStorage.getItem('moon:lab:chrome:v3')).toBeNull();
++  root.querySelector<HTMLButtonElement>('[aria-label="Aplicar preset"]')!.click();
++  await vi.waitFor(() => expect(root.dataset.labMode).toBe('focus'));
++  expect(presetApply).toHaveBeenCalledWith('focus');
++});
++
++it('makes the panel modal, cycles focus and restores the triggering control on Escape', async () => {
++  const { root, contentVisible } = mount();
++  const trigger = root.querySelector<HTMLButtonElement>('[aria-label="Personalizar meu Moon"]')!;
++  const rail = root.querySelector('aside')!;
++  rail.setAttribute('inert', '');
++  trigger.click();
++  await vi.waitFor(() => expect(root.querySelector('[aria-modal="true"]')).not.toBeNull());
++  const panel = root.querySelector<HTMLElement>('[role="dialog"]')!;
++  const close = panel.querySelector<HTMLButtonElement>('[aria-label="Fechar painel rápido"]')!;
++  const studio = panel.querySelector<HTMLButtonElement>('[aria-label="Abrir Moon Studio"]')!;
++  expect(document.activeElement).toBe(close);
++  expect(trigger.closest('main')?.hasAttribute('inert')).toBe(true);
++  close.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
++  expect(document.activeElement).toBe(studio);
++  studio.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
++  expect(document.activeElement).toBe(close);
++  close.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
++  await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
++  expect(root.querySelector('[role="dialog"]')).toBeNull();
++  expect(trigger.closest('main')?.hasAttribute('inert')).toBe(false);
++  expect(rail.hasAttribute('inert')).toBe(true);
++  expect(contentVisible.mock.calls).toEqual([[false], [true]]);
++});
++
++it('shows an offline explanation without navigating or clearing the query', async () => {
++  const { root, navigate } = mount();
++  const query = root.querySelector<HTMLTextAreaElement>('.moon-lab-composer-body')!;
++  query.value = 'Uma pesquisa de teste';
++  root.querySelector<HTMLButtonElement>('[aria-label="Pesquisar na web"]')!.click();
++  expect(query.value).toBe('Uma pesquisa de teste');
++  expect(root.querySelector('.moon-lab-composer-status')?.textContent).toContain('Pesquisa indisponível offline');
++
++  root.querySelector<HTMLButtonElement>('[aria-label="ChatGPT"]')!.click();
++  await vi.waitFor(() => expect(root.querySelector('[role="dialog"]')?.textContent).toContain('Nenhum endereço foi aberto.'));
++  root.querySelector<HTMLButtonElement>('[aria-label="Fechar painel rápido"]')!.click();
++  await vi.waitFor(() => expect(root.querySelector('[role="dialog"]')).toBeNull());
++  root.querySelector<HTMLButtonElement>('[aria-label="Música e podcasts"]')!.click();
++  await vi.waitFor(() => expect(root.querySelector('[aria-label="Abrir Spotify"]')).not.toBeNull());
++  root.querySelector<HTMLButtonElement>('[aria-label="Abrir Spotify"]')!.click();
++  expect(root.querySelector('.moon-lab-panel-status')?.textContent).toContain('Nenhum endereço foi aberto.');
++  expect(navigate).not.toHaveBeenCalled();
++});
++
++it('persists optional preview visibility without changing configured services', async () => {
++  const { root } = mount();
++  await quick(root);
++  const label = [...root.querySelectorAll('label')].find(node => node.textContent?.includes('Mostrar prévias de recursos'));
++  const toggle = label!.querySelector<HTMLInputElement>('input')!;
++  toggle.checked = false;
++  toggle.dispatchEvent(new Event('change'));
++  expect(root.querySelector<HTMLElement>('[aria-label="Moon AI · prévia"]')?.hidden).toBe(true);
++  expect(root.querySelector<HTMLElement>('[aria-label="Música e podcasts"]')?.hidden).toBe(false);
++  expect(mount().root.querySelector<HTMLElement>('[aria-label="Moon AI · prévia"]')?.hidden).toBe(true);
++});
++
++it.each([[true, 'Captura salva.'], [false, 'Captura cancelada.']] as const)('reports capture result %s only after the callback', async (saved, message) => {
++  const capture = vi.fn(async () => saved);
++  const { root, contentVisible } = mount(capture);
++  root.querySelector<HTMLButtonElement>('[aria-label="Capturar página"]')!.click();
++  expect(capture).toHaveBeenCalledOnce();
++  expect(contentVisible).not.toHaveBeenCalled();
++  await vi.waitFor(() => expect(root.querySelector('.moon-lab-panel-status')?.textContent).toBe(message));
++  expect(contentVisible).toHaveBeenCalledWith(false);
++});
+diff --git a/tests/unit/lab-network-policy.test.ts b/tests/unit/lab-network-policy.test.ts
+new file mode 100644
+index 0000000..2e681ee
+--- /dev/null
++++ b/tests/unit/lab-network-policy.test.ts
+@@ -0,0 +1,5 @@
++import { expect, it } from 'vitest';
++import { labRequestBlocked } from '../../apps/desktop/electron/services/lab-network-policy.js';
++it('default edition blocks every network origin including localhost',()=>{for(const url of ['https://example.com','http://127.0.0.1:3000','wss://example.com','ftp://example.com'])expect(labRequestBlocked(url)).toBe(true);expect(labRequestBlocked('file:///app/index.html')).toBe(false);});
++it('a test fixture exception permits exactly one high-port loopback HTTP origin',()=>{const origin='http://127.0.0.1:45678';expect(labRequestBlocked(origin+'/login',origin)).toBe(false);for(const url of ['http://127.0.0.1:45679','http://localhost:45678','http://127.0.0.1:45678.example.com','https://example.com'])expect(labRequestBlocked(url,origin)).toBe(true);});
++it('invalid, privileged-port or external fixture settings never allow network',()=>{for(const origin of ['http://127.0.0.1:80','https://example.com','http://user:password@127.0.0.1:45678','not a URL'])expect(labRequestBlocked('http://127.0.0.1:45678/login',origin)).toBe(true);});
 diff --git a/tests/unit/lab-presets.test.ts b/tests/unit/lab-presets.test.ts
 new file mode 100644
 index 0000000..f38c473
@@ -739,6 +1821,82 @@ index 0000000..f38c473
 +  await controller.undo(diff!);
 +  expect(store.config.layout.tabs.position).toBe("top");
 +});
+diff --git a/tests/unit/page-capture.test.ts b/tests/unit/page-capture.test.ts
+new file mode 100644
+index 0000000..4139a46
+--- /dev/null
++++ b/tests/unit/page-capture.test.ts
+@@ -0,0 +1,8 @@
++import { expect, it, vi } from 'vitest';
++import { PageCaptureService } from '../../apps/desktop/electron/services/page-capture.js';
++function setup(){return {assertCurrent:vi.fn(),capture:vi.fn(async()=>({width:640,height:480,png:new Uint8Array(16)})),choosePath:vi.fn(async():Promise<string|undefined>=>'capture.png'),write:vi.fn(async()=>{})};}
++it('writes only after explicit path selection and fresh authorization',async()=>{const deps=setup();await expect(new PageCaptureService().save('one',deps)).resolves.toBe(true);expect(deps.assertCurrent).toHaveBeenCalledTimes(3);expect(deps.write).toHaveBeenCalledWith('capture.png',expect.any(Uint8Array));});
++it('cancel never writes a file',async()=>{const deps=setup();deps.choosePath.mockResolvedValue(undefined);await expect(new PageCaptureService().save('one',deps)).resolves.toBe(false);expect(deps.write).not.toHaveBeenCalled();});
++it('a document or profile change while the save dialog is open blocks writing',async()=>{const deps=setup();deps.choosePath.mockImplementation(async()=>{deps.assertCurrent.mockImplementation(()=>{throw Error('stale context');});return 'capture.png';});await expect(new PageCaptureService().save('one',deps)).rejects.toThrow('stale');expect(deps.write).not.toHaveBeenCalled();});
++it('rejects unbounded image data before displaying a dialog',async()=>{const deps=setup();deps.capture.mockResolvedValue({width:9000,height:9000,png:new Uint8Array(16)});await expect(new PageCaptureService().save('one',deps)).rejects.toThrow('limites');expect(deps.choosePath).not.toHaveBeenCalled();});
++it('does not overlap captures for the same window and releases its lock',async()=>{const service=new PageCaptureService();const deps=setup();let finish!:(value:string|undefined)=>void;deps.choosePath.mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));const pending=service.save('one',deps);await vi.waitFor(()=>expect(deps.choosePath).toHaveBeenCalled());await expect(service.save('one',deps)).rejects.toThrow('andamento');finish(undefined);await pending;deps.choosePath.mockResolvedValue(undefined);await expect(service.save('one',deps)).resolves.toBe(false);});
+diff --git a/tests/unit/session-request-pipeline.test.ts b/tests/unit/session-request-pipeline.test.ts
+index 958ec52..80e2c60 100644
+--- a/tests/unit/session-request-pipeline.test.ts
++++ b/tests/unit/session-request-pipeline.test.ts
+@@ -1,6 +1,17 @@
+ import { describe, expect, it, vi } from "vitest";
+ import { SessionRequestPipeline } from "../../apps/desktop/electron/security/session-request-pipeline.js";
+ 
++function receive(pipeline: SessionRequestPipeline, responseHeaders: Record<string, string[]>): Promise<Electron.HeadersReceivedResponse> {
++  type Listener = (details: Electron.OnHeadersReceivedListenerDetails, callback: (response: Electron.HeadersReceivedResponse) => void) => void;
++  let onHeaders: Listener | undefined;
++  pipeline.attach({ webRequest: {
++    onBeforeRequest: vi.fn(),
++    onBeforeSendHeaders: vi.fn(),
++    onHeadersReceived: (_filter: unknown, listener: Listener) => { onHeaders = listener; }
++  } } as never);
++  return new Promise(resolve => onHeaders!({ responseHeaders } as never, resolve));
++}
++
+ describe("SessionRequestPipeline", () => {
+   it("installs one listener per stage and composes policies in order", async () => {
+     let before: ((details: Electron.OnBeforeRequestListenerDetails, callback: (response: Electron.CallbackResponse) => void) => void) | undefined;
+@@ -38,4 +49,39 @@ describe("SessionRequestPipeline", () => {
+     const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+     expect(await new Promise(resolve => before!({} as never, resolve))).toEqual({}); spy.mockRestore();
+   });
++
++  it("keeps the completed cookie filtering when a later optional response policy fails", async () => {
++    const pipeline = new SessionRequestPipeline();
++    pipeline.register({ id: "cookie-filter", headersReceived: ({responseHeaders}) => ({
++      responseHeaders: Object.fromEntries(Object.entries(responseHeaders ?? {}).filter(([name]) => name.toLowerCase() !== "set-cookie"))
++    }) });
++    pipeline.register({ id: "optional", headersReceived: async () => { throw new Error("fixture failure"); } });
++    pipeline.register({ id: "later", headersReceived: ({responseHeaders}) => ({ responseHeaders: { ...responseHeaders, "X-Stage": "complete" } }) });
++    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
++    try {
++      expect(await receive(pipeline, { "Set-Cookie": ["fixture=value"], "Content-Type": ["text/plain"] })).toEqual({
++        responseHeaders: { "Content-Type": ["text/plain"], "X-Stage": "complete" }
++      });
++    } finally { log.mockRestore(); }
++  });
++
++  it.each(["rejection", "deadline"] as const)("cancels a response after a required policy %s", async failure => {
++    const pipeline = new SessionRequestPipeline(10);
++    pipeline.register({
++      id: "required",
++      requiredResponseHeaders: true,
++      headersReceived: async () => {
++        if (failure === "rejection") throw new Error("fixture failure");
++        return new Promise<never>(() => {});
++      }
++    });
++    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
++    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
++    try {
++      expect(await receive(pipeline, { "Set-Cookie": ["fixture=value"] })).toEqual({ cancel: true });
++    } finally {
++      error.mockRestore();
++      warn.mockRestore();
++    }
++  });
+ });
 diff --git a/tests/unit/update-checker.test.ts b/tests/unit/update-checker.test.ts
 index ed3dfd6..4b4e72c 100644
 --- a/tests/unit/update-checker.test.ts
@@ -837,7 +1995,7 @@ index 0000000..893659d
 +  });
 +});
 diff --git a/ui/browser-shell.ts b/ui/browser-shell.ts
-index f2473d7..ce722e5 100644
+index f2473d7..29f650f 100644
 --- a/ui/browser-shell.ts
 +++ b/ui/browser-shell.ts
 @@ -1,4 +1,6 @@
@@ -871,11 +2029,12 @@ index f2473d7..ce722e5 100644
        this.#focus = new FocusSessionController(document.documentElement, context.private ? undefined : localStorage, message => this.#flash(message));
        this.#focus.subscribe(() => this.#renderFocusIndicator());
        await this.#migrateLegacyProfile();
-@@ -326,6 +331,11 @@ class BrowserShell {
+@@ -326,6 +331,12 @@ class BrowserShell {
      const content = el("div", "moon-content"); this.#renderHomeShortcuts(); this.#stage.append(this.#home, this.#viewport, this.#status); content.append(this.#stage);
      this.#zenExit.append(el("span", "", "Sair do Foco")); this.#zenExit.hidden = true; this.#zenExit.addEventListener("click", () => this.#focus?.end());
      main.append(tabsBar, this.#toolbar.element, this.#workspaceBar.element, content, this.#downloadShelf.element); shell.append(this.#chromeWallpaper, rail, this.#drawer, main); this.container.replaceChildren(shell, this.#zenExit);
 +    installLabChrome({root:this.container, rail, toolbar:this.#toolbar.accessories, home:this.#home,
++      ...(this.#bridge?.capturePage ? {capture:()=>this.#bridge!.capturePage!()} : {}),
 +      navigate:url=>{void this.#navigate(url);}, settings:()=>{void this.#openSettings();},
 +      contentVisible:visible=>this.#bridge?.setContentVisible(visible && !this.#settings) ?? Promise.resolve(),
 +      tabs:()=>[...this.#tabs.values()], activate:id=>{void this.#activate(id);}, railControls:this.#rail, workspaces:()=>this.#workspaces,
@@ -883,7 +2042,7 @@ index f2473d7..ce722e5 100644
      this.#renderAdblock();
    }
  
-@@ -940,7 +950,12 @@ class BrowserShell {
+@@ -940,7 +951,12 @@ class BrowserShell {
        else if (mod && event.shiftKey && key === "w") { event.preventDefault(); this.#toggleDrawer("workspaces"); }
        else if (mod && event.shiftKey && key === "n") { event.preventDefault(); void this.#bridge?.createPrivateWindow(); }
        else if (mod && key === "l") { event.preventDefault(); this.#toolbar.focusOmnibox(); }
@@ -918,12 +2077,24 @@ index 66f9478..c749eec 100644
      this.element.classList.toggle("is-auto-hide", layout.toolbar.autoHide);
    }
  
+diff --git a/ui/browser-shell/contracts.ts b/ui/browser-shell/contracts.ts
+index 49e5cd0..eb95baa 100644
+--- a/ui/browser-shell/contracts.ts
++++ b/ui/browser-shell/contracts.ts
+@@ -62,6 +62,7 @@ export interface MoonBrowserBridge {
+   getResourceSnapshot?(): Promise<import("../../packages/ipc/resource-contract.js").ResourceSnapshot>;
+   onResourcesOpen?(listener: () => void): () => void;
+   windowAction?(action: "minimize" | "maximize" | "close"): Promise<void>;
++  capturePage?(): Promise<boolean>;
+   captureResearch?(workspaceId: string, tabIds: string[]): Promise<ResearchSource[]>;
+   loadResearchMemory?(workspaceId: string): Promise<ResearchMemory>;
+   saveResearchMemory?(workspaceId: string, value: ResearchMemory): Promise<ResearchMemory>;
 diff --git a/ui/lab/lab-chrome.ts b/ui/lab/lab-chrome.ts
 new file mode 100644
-index 0000000..3fcb0ac
+index 0000000..0dc7a6b
 --- /dev/null
 +++ b/ui/lab/lab-chrome.ts
-@@ -0,0 +1,187 @@
+@@ -0,0 +1,345 @@
 +import { button, element, icon } from '../browser-shell/dom.js';
 +import { isLabLayoutChange, isLabPreset, LAB_PRESETS, type LabLayoutChange, type LabPreset, type LabPresetLayout } from './lab-presets.js';
 +
@@ -937,6 +2108,8 @@ index 0000000..3fcb0ac
 +  railControls: ReadonlyMap<string, HTMLElement>;
 +  workspaces?: ()=>readonly {id:string;name:string}[];
 +  presetLayout: LabPresetLayout;
++  capture?(): Promise<boolean>;
++  offline?: boolean;
 +}
 +const KEY = 'moon:lab:chrome:v3';
 +const LEGACY_KEY = 'moon:lab:chrome:v2';
@@ -954,46 +2127,117 @@ index 0000000..3fcb0ac
 +] as const;
 +export function installLabChrome(o: LabOptions): void {
 +  const storage = localStorage;
++  const offline = o.offline ?? true;
++  const offlineMessage = 'Este laboratório está offline. Nenhum endereço foi aberto.';
 +  let mode: LabPreset = 'minimal';
 +  let undo: PresetUndo | undefined;
 +  let enabled: string[] = ['chatgpt','music'];
 +  let custom = '';
++  let showPreviews = true;
 +  let hiddenTools = ['commands','profiles','translate','research','focus','history','downloads'];
 +  try {
 +    const saved = JSON.parse(storage.getItem(KEY) ?? storage.getItem(LEGACY_KEY) ?? '{}');
 +    if (isLabPreset(saved.mode)) mode = saved.mode;
++    if (typeof saved.showPreviews === 'boolean') showPreviews = saved.showPreviews;
 +    if (isLabPreset(saved.undo?.preset) && (saved.undo.layout === null || isLabLayoutChange(saved.undo.layout))) undo = saved.undo;
 +    if (Array.isArray(saved.enabled)) enabled = saved.enabled.filter((id: unknown): id is string => typeof id === 'string' && services.some(s=>s[0]===id));
 +    if (typeof saved.custom === 'string') { try { custom = safeSite(saved.custom); } catch { custom = ''; } }
 +    if (Array.isArray(saved.hiddenTools)) hiddenTools = saved.hiddenTools.filter((id: unknown): id is string=>typeof id==='string' && o.railControls.has(id) && id!=='settings');
 +  } catch { /* Invalid optional preferences use the laboratory defaults. */ }
 +  const save = (): boolean => {
-+    try { storage.setItem(KEY, JSON.stringify({mode,undo,enabled,custom,hiddenTools})); return true; }
-+    catch { notice.textContent = 'Não foi possível salvar suas preferências neste perfil.'; return false; }
++    try { storage.setItem(KEY, JSON.stringify({mode,undo,enabled,custom,hiddenTools,showPreviews})); return true; }
++    catch { announce('Não foi possível salvar suas preferências neste perfil.'); return false; }
 +  };
 +  const applyTools = () => { for(const [id,control] of o.railControls) control.dataset.labHidden = String(hiddenTools.includes(id)); };
 +  applyTools();
 +  o.root.dataset.labMode = mode;
 +  const panel = element('section','moon-lab-panel'); panel.hidden = true;
-+  panel.setAttribute('role','dialog'); panel.setAttribute('aria-modal','false');
++  panel.setAttribute('role','dialog');
++  panel.setAttribute('aria-modal','true');
 +  const header = element('header','moon-lab-panel-header');
 +  const title = element('h2',''); title.id='moon-lab-panel-title'; panel.setAttribute('aria-labelledby',title.id);
 +  const close = button('moon-icon-button','Fechar painel rápido'); close.append(icon('close'));
 +  const body = element('div','moon-lab-panel-body');
-+  const notice = element('p','moon-lab-notice','Laboratório visual offline. Os serviços abrem como atalhos web; nenhuma conta está conectada.');
-+  let opener: HTMLElement | undefined; let generation = 0;
++  const panelStatus = element('p', 'moon-lab-notice moon-lab-panel-status');
++  panelStatus.setAttribute('role', 'status');
++  const chromeStatus = element('p', 'moon-lab-notice moon-lab-chrome-status');
++  chromeStatus.setAttribute('role', 'status');
++  const announce = (message: string) => {
++    (panel.isConnected ? panelStatus : chromeStatus).textContent = message;
++  };
++  let opener: HTMLElement | undefined;
++  let generation = 0;
 +  let visibility = Promise.resolve();
-+  const setVisible = (visible:boolean) => { visibility = visibility.catch(()=>{}).then(()=>o.contentVisible(visible)); return visibility; };
-+  async function hide(): Promise<void> { const current=++generation; panel.hidden = true; panel.remove(); await setVisible(true).catch(()=>{}); if(current===generation)opener?.focus(); }
-+  close.addEventListener('click',()=>{void hide();});
-+  header.append(title,close); panel.append(header,body);
-+  panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();void hide();}});
-+  async function show(label: string, build: ()=>void, from?: HTMLElement): Promise<void> {
-+    const current = ++generation; opener = from || document.activeElement as HTMLElement;
-+    await setVisible(false).catch(()=>{});
-+    if(current!==generation) return;
-+    title.textContent=label; body.replaceChildren(); build(); o.root.append(panel); panel.hidden=false; close.focus();
++  const background = new Map<HTMLElement, boolean>();
++  const setVisible = (visible: boolean) => {
++    visibility = visibility.catch(() => {}).then(() => o.contentVisible(visible));
++    return visibility;
++  };
++  async function hide(): Promise<void> {
++    const current = ++generation;
++    panel.hidden = true;
++    panel.remove();
++    for (const [node, wasInert] of background) node.toggleAttribute('inert', wasInert);
++    background.clear();
++    try { await setVisible(true); }
++    catch { announce('Não foi possível restaurar a visualização da página.'); }
++    if (current === generation) opener?.focus();
 +  }
++  close.addEventListener('click', () => { void hide(); });
++  header.append(title, close);
++  panel.append(header, panelStatus, body);
++  panel.addEventListener('keydown', event => {
++    event.stopPropagation();
++    if (event.key === 'Escape') {
++      event.preventDefault();
++      void hide();
++      return;
++    }
++    if (event.key !== 'Tab') return;
++    const controls = [...panel.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]')]
++      .filter(control => !control.closest('[hidden]'));
++    const first = controls[0];
++    const last = controls.at(-1);
++    if (event.shiftKey && document.activeElement === first) {
++      event.preventDefault();
++      last?.focus();
++    } else if (!event.shiftKey && document.activeElement === last) {
++      event.preventDefault();
++      first?.focus();
++    }
++  });
++  async function show(label: string, build: () => void, from?: HTMLElement): Promise<void> {
++    const current = ++generation;
++    if (!panel.isConnected) opener = from ?? (document.activeElement instanceof HTMLElement ? document.activeElement : undefined);
++    try { await setVisible(false); }
++    catch {
++      if (current === generation) announce('Não foi possível abrir o painel agora.');
++      return;
++    }
++    if (current !== generation) return;
++    chromeStatus.textContent = '';
++    panelStatus.textContent = '';
++    title.textContent = label;
++    body.replaceChildren();
++    build();
++    for (const child of o.root.children) {
++      if (!(child instanceof HTMLElement) || child === panel || background.has(child)) continue;
++      background.set(child, child.hasAttribute('inert'));
++      child.setAttribute('inert', '');
++    }
++    o.root.append(panel);
++    panel.hidden = false;
++    close.focus();
++  }
++  const openOrExplain = (label: string, url: string, from: HTMLElement) => {
++    if (!offline) {
++      if (panel.isConnected) void hide().then(() => o.navigate(url));
++      else o.navigate(url);
++      return;
++    }
++    if (panel.isConnected) announce(offlineMessage);
++    else void show(label, () => body.append(element('p', 'moon-lab-notice', offlineMessage)), from);
++  };
 +  const action = (parent: HTMLElement, label: string, name: Parameters<typeof icon>[0], run: (b: HTMLButtonElement)=>void) => {
 +    const b=button('moon-rail-button moon-lab-rail-action',label); b.append(icon(name)); b.addEventListener('click',()=>run(b)); parent.append(b); return b;
 +  };
@@ -1002,13 +2246,13 @@ index 0000000..3fcb0ac
 +    if(s[0]==='music') { void show('Música e podcasts',()=>{
 +      body.append(element('p','moon-lab-notice','Seus serviços em um só lugar. Esta edição offline mostra os atalhos; a reprodução depende de navegação online.'));
 +      const grid=element('div','moon-lab-service-grid');
-+      for(const [name,url] of [['Spotify','https://open.spotify.com'],['YouTube Music','https://music.youtube.com'],['Deezer','https://www.deezer.com'],['Apple Music','https://music.apple.com']]){const link=button('moon-lab-service',`Abrir ${name}`);link.textContent=name!;link.addEventListener('click',()=>{void hide().then(()=>o.navigate(url!));});grid.append(link);}body.append(grid);
-+    },b); } else o.navigate(s[2]);
++      for(const [name,url] of [['Spotify','https://open.spotify.com'],['YouTube Music','https://music.youtube.com'],['Deezer','https://www.deezer.com'],['Apple Music','https://music.apple.com']]){const link=button('moon-lab-service',`Abrir ${name}`);link.textContent=name!;link.addEventListener('click', () => openOrExplain(name!, url!, link));grid.append(link);}body.append(grid);
++    },b); } else openOrExplain(s[1], s[2], b);
 +  }));
-+    if(custom) action(links,'Meu site','grid',()=>o.navigate(custom)); }
++    if(custom) action(links,'Meu site','grid',b=>openOrExplain('Meu site', custom, b)); }
 +  o.rail.insertBefore(links,o.rail.querySelector('.moon-rail-spacer')); renderLinks();
 +  const openQuick = (from?: HTMLElement) => { void show('Sua barra, do seu jeito',()=>{
-+    body.append(element('p','moon-lab-notice','Escolha o essencial. Suas configurações completas continuam no Moon Studio.'));
++    body.append(element('p','moon-lab-notice','Escolha uma prévia e confirme para aplicar o preset.'));
 +    const presets = element('section', 'moon-lab-presets');
 +    const label = element('label', 'moon-lab-quick-row', 'Estilo da interface');
 +    const select = document.createElement('select');
@@ -1020,7 +2264,24 @@ index 0000000..3fcb0ac
 +      option.textContent = preset.label;
 +      select.append(option);
 +    }
++    const cards = element('div', 'moon-lab-preset-grid');
++    const previews = new Map<LabPreset, HTMLButtonElement>();
++    for (const [key, preset] of Object.entries(LAB_PRESETS)) {
++      if (!isLabPreset(key)) continue;
++      const preview = button('moon-lab-preset-card', `Prévia de ${preset.label}`);
++      preview.dataset.preset = key;
++      const thumbnail = element('span', 'moon-lab-preset-thumbnail');
++      thumbnail.setAttribute('aria-hidden', 'true');
++      thumbnail.append(element('span', 'moon-lab-thumbnail-toolbar'), element('span', 'moon-lab-thumbnail-tabs'), element('span', 'moon-lab-thumbnail-home'));
++      preview.append(thumbnail, element('span', 'moon-lab-preset-name', preset.label), element('span', 'moon-lab-preset-current'));
++      preview.addEventListener('click', () => { select.value = key; sync(); });
++      previews.set(key, preview);
++      cards.append(preview);
++    }
 +    const description = element('p', 'moon-lab-preset-description');
++    description.id = 'moon-lab-preset-description';
++    description.setAttribute('aria-live', 'polite');
++    select.setAttribute('aria-describedby', description.id);
 +    const result = element('p', 'moon-lab-notice');
 +    result.setAttribute('role', 'status');
 +    const apply = button('moon-primary-button', 'Aplicar preset');
@@ -1033,6 +2294,12 @@ index 0000000..3fcb0ac
 +    const sync = () => {
 +      const choice = isLabPreset(select.value) ? select.value : mode;
 +      description.textContent = LAB_PRESETS[choice].description;
++      for (const [key, preview] of previews) {
++        preview.setAttribute('aria-pressed', String(key === choice));
++        preview.setAttribute('aria-current', String(key === mode));
++        preview.disabled = busy;
++        preview.querySelector('.moon-lab-preset-current')!.textContent = key === mode ? 'Em uso' : '';
++      }
 +      select.disabled = busy;
 +      apply.disabled = busy;
 +      revert.disabled = busy || !undo;
@@ -1074,49 +2341,111 @@ index 0000000..3fcb0ac
 +    select.addEventListener('change', sync);
 +    sync();
 +    label.append(select);
-+    presets.append(label, description, actions, result);
++    presets.append(label, cards, description, actions, result);
 +    body.append(presets);
 +    body.append(element('h3','','Ferramentas do Moon'));
 +    for(const [id,control] of o.railControls){if(id==='settings'||control.hidden)continue;const row=element('label','moon-lab-quick-row',control.getAttribute('aria-label')||id);const check=document.createElement('input');check.type='checkbox';check.checked=!hiddenTools.includes(id);check.addEventListener('change',()=>{hiddenTools=check.checked?hiddenTools.filter(x=>x!==id):[...hiddenTools,id];applyTools();save();});row.append(check);body.append(row);}
-+    body.append(element('h3','','Serviços na lateral'));
++    const previewPreference = element('label', 'moon-lab-quick-row', 'Mostrar prévias de recursos');
++    const previewToggle = element('input');
++    previewToggle.type = 'checkbox';
++    previewToggle.checked = showPreviews;
++    previewToggle.addEventListener('change', () => {
++      showPreviews = previewToggle.checked;
++      updatePreviewVisibility();
++      save();
++    });
++    previewPreference.append(previewToggle);
++    body.append(previewPreference, element('h3','','Serviços na lateral'));
 +    for(const [id,name] of services) { const row=element('label','moon-lab-quick-row',name); const input=document.createElement('input');input.type='checkbox';input.checked=enabled.includes(id);input.addEventListener('change',()=>{enabled=input.checked?[...enabled,id]:enabled.filter(x=>x!==id);save();renderLinks();});row.append(input);body.append(row); }
 +    const form=document.createElement('form'); const site=document.createElement('input');site.type='url';site.placeholder='https://seu-site.com';site.value=custom;site.setAttribute('aria-label','Endereço do meu site');
 +    const submit=button('moon-secondary-button','Salvar site');submit.textContent='Salvar site';submit.type='submit';
 +    const status=element('p','moon-lab-notice');status.setAttribute('role','status');
 +    form.addEventListener('submit',e=>{e.preventDefault();try{const url=site.value.trim()?new URL(site.value.trim()):undefined;if(url&&(!['https:','http:'].includes(url.protocol)||url.username||url.password))throw Error();custom=url?.href||'';save();renderLinks();status.textContent=custom?'Atalho salvo. A navegação está bloqueada nesta edição offline.':'Atalho removido.';}catch{status.textContent='Use um endereço HTTP ou HTTPS sem credenciais.';}});
-+    form.append(site,submit,status);body.append(element('h3','','Seu site favorito'),form,notice);
++    form.append(site,submit,status);body.append(element('h3','','Seu site favorito'),form);
 +    const studio=button('moon-primary-button','Abrir Moon Studio');studio.textContent='Abrir Moon Studio';studio.addEventListener('click',()=>{void hide().then(()=>o.settings());});body.append(studio);
 +  },from); };
 +  action(o.rail,'Configurar barra lateral','settings',b=>openQuick(b));
-+  const tools=element('div','moon-lab-toolbar-actions');
++  const homeEntry = button('moon-secondary-button moon-lab-home-entry', 'Personalizar meu Moon', 'settings');
++  homeEntry.append(element('span', '', 'Personalizar meu Moon'));
++  homeEntry.addEventListener('click', () => openQuick(homeEntry));
++  o.home.append(homeEntry);
++
++  const tools = element('div','moon-lab-toolbar-actions');
 +  action(tools,'Organizar abas','grid',b=>{void show('Seu mapa de abas',()=>{
 +    body.append(element('p','moon-lab-notice','As áreas de trabalho reúnem contexto. Selecione uma aba para retomar.'));
 +    const groups=new Map<string, ReturnType<LabOptions['tabs']>[number][]>();
 +    for(const tab of o.tabs()){const key=tab.workspaceId||'Atual';groups.set(key,[...(groups.get(key)||[]),tab]);}
 +    for(const [workspace,tabs] of groups){const group=element('section','moon-lab-tab-group');group.append(element('h3','',`${o.workspaces?.().find(w=>w.id===workspace)?.name || 'Área atual'} · ${tabs.length}`));for(const tab of tabs){const item=button('moon-lab-service',`Retomar ${tab.title}`);item.textContent=tab.title||'Nova guia';item.addEventListener('click',()=>{void hide().then(()=>o.activate(tab.id));});group.append(item);}body.append(group);}
 +  },b);});
-+  const unavailable=(label:string,description:string,b?:HTMLElement)=>{void show(label,()=>{body.append(element('p','moon-lab-notice',description));},b);};
-+  action(tools,'Instantâneo da página · em preparação','download',b=>unavailable('Instantâneo da página','A captura nativa ainda não está conectada nesta versão visual. Nenhuma imagem foi capturada.',b));
-+  action(tools,'Conexões MCP · em preparação','plugin',b=>unavailable('Conexões MCP','Nenhum servidor conectado. A conexão e as permissões por ferramenta serão implementadas em uma etapa futura.',b));
-+  action(tools,'Extensões · em preparação','grid',b=>unavailable('Extensões','A instalação de extensões ainda não está habilitada. Este espaço receberá sua biblioteca e os controles de permissão.',b));
-+  action(tools,'Conta Moon · em preparação','moon',b=>unavailable('Sua conta Moon','Você está usando um perfil local. Login, sincronização de favoritos, histórico, downloads e temas ainda não estão disponíveis. Nenhum dado será enviado.',b));
-+  action(tools,'Moon AI · prévia','sparkles',b=>unavailable('Moon AI','A interface está pronta para receber um provedor. Pesquisa com IA, resumo de páginas e conversa ainda não estão disponíveis. Seu contexto permanece neste dispositivo.',b));
-+  o.toolbar.append(tools);
++  const unavailable = (label: string, description: string, trigger: HTMLElement) => {
++    void show(label, () => body.append(element('p', 'moon-lab-notice', description)), trigger);
++  };
++  const previewControls: HTMLButtonElement[] = [];
++  const addPreview = (label: string, name: Parameters<typeof icon>[0], title: string, description: string) => {
++    const trigger = action(tools, label, name, control => unavailable(title, description, control));
++    trigger.dataset.labPreview = 'true';
++    previewControls.push(trigger);
++  };
++  const updatePreviewVisibility = () => previewControls.forEach(control => { control.hidden = !showPreviews; });
++  const capturePage = o.capture;
++  if (capturePage) {
++    action(tools, 'Capturar página', 'download', trigger => {
++      trigger.disabled = true;
++      announce('Preparando a captura da página.');
++      void (async () => {
++        let message: string;
++        try { message = await capturePage() ? 'Captura salva.' : 'Captura cancelada.'; }
++        catch { message = 'Não foi possível capturar a página.'; }
++        finally { trigger.disabled = false; }
++        chromeStatus.textContent = '';
++        if (panel.isConnected) announce(message);
++        else await show('Capturar página', () => { panelStatus.textContent = message; }, trigger);
++      })();
++    });
++  } else {
++    addPreview('Instantâneo da página · em preparação', 'download', 'Instantâneo da página', 'A captura está em preparação neste laboratório.');
++  }
++  addPreview('Conexões MCP · em preparação', 'plugin', 'Conexões MCP', 'Nenhum servidor MCP está conectado.');
++  addPreview('Extensões · em preparação', 'grid', 'Extensões', 'A instalação de extensões está em preparação.');
++  addPreview('Conta Moon · em preparação', 'moon', 'Sua conta Moon', 'Este perfil é local. Login e sincronização ainda não estão disponíveis.');
++  addPreview('Moon AI · prévia', 'sparkles', 'Moon AI', 'Pesquisa com IA, resumo de páginas e conversa ainda não estão disponíveis. Seu contexto permanece neste dispositivo.');
++  if (offline) {
++    const badge = element('span', 'moon-lab-offline-badge', 'Laboratório offline');
++    o.toolbar.append(badge);
++  }
++  o.toolbar.append(tools, chromeStatus);
 +  const composer=element('section','moon-lab-composer');
 +  composer.append(element('div','moon-lab-composer-header','Um lugar para suas próximas ideias'));
-+  const input=document.createElement('textarea');input.className='moon-lab-composer-body';input.rows=2;input.placeholder='Pesquisar, explorar ou começar uma conversa…';input.setAttribute('aria-label','Pesquisar com o Moon');
-+  const actions=element('div','moon-lab-composer-actions');const search=button('moon-primary-button','Pesquisar na web');search.textContent='Pesquisar';search.addEventListener('click',()=>{if(input.value.trim())o.navigate(input.value.trim());});
-+  const ai=button('moon-secondary-button','Conversa com IA · em preparação');ai.textContent='Conversa · em breve';ai.addEventListener('click',()=>unavailable('Moon AI','Nenhuma mensagem foi enviada. Escolha de provedor e conversa estarão disponíveis futuramente.'));
-+  actions.append(element('span','moon-lab-notice','Web disponível na versão online · IA em preparação'),search,ai);composer.append(input,actions);o.home.append(composer);
++  const input = element('textarea', 'moon-lab-composer-body');
++  input.rows = 2;
++  input.placeholder = offline ? 'Escreva uma consulta' : 'Pesquisar ou digitar um endereço';
++  input.setAttribute('aria-label', 'Pesquisar com o Moon');
++  const composerStatus = element('p', 'moon-lab-notice moon-lab-composer-status', offline ? 'A pesquisa na web fica indisponível no laboratório offline.' : '');
++  composerStatus.setAttribute('role', 'status');
++  const actions = element('div', 'moon-lab-composer-actions');
++  const search = button('moon-primary-button', 'Pesquisar na web');
++  search.textContent = 'Pesquisar';
++  search.addEventListener('click', () => {
++    if (offline) composerStatus.textContent = 'Pesquisa indisponível offline. Sua consulta continua neste campo.';
++    else if (input.value.trim()) o.navigate(input.value.trim());
++  });
++  const ai = button('moon-secondary-button', 'Conversa com IA · em preparação');
++  ai.textContent = 'Conversa · em breve';
++  ai.addEventListener('click', () => unavailable('Moon AI', 'A conversa com IA está em preparação.', ai));
++  previewControls.push(ai);
++  updatePreviewVisibility();
++  actions.append(composerStatus, search, ai);
++  composer.append(input, actions);
++  o.home.append(composer);
 +  const settingsObserver = new MutationObserver(()=>{const studio=o.root.querySelector('.moon-settings-sidebar');if(studio&&!studio.querySelector('.moon-lab-settings-entry')){const entry=button('moon-secondary-button moon-lab-settings-entry','Estilo e barra lateral');entry.textContent='Estilo e barra lateral';entry.addEventListener('click',()=>openQuick(entry));studio.append(entry);}});
 +  settingsObserver.observe(o.root,{childList:true,subtree:true});
 +}
 diff --git a/ui/lab/lab-presets.ts b/ui/lab/lab-presets.ts
 new file mode 100644
-index 0000000..93a2d9f
+index 0000000..ad4a58c
 --- /dev/null
 +++ b/ui/lab/lab-presets.ts
-@@ -0,0 +1,100 @@
+@@ -0,0 +1,99 @@
 +import type { CustomizationConfig, LayoutSettings } from "../customization/customization-schema.js";
 +import type { CustomizationStore } from "../customization/customization-store.js";
 +
@@ -1216,7 +2545,6 @@ index 0000000..93a2d9f
 +    }
 +  };
 +}
-+
 diff --git a/ui/styles/globals.css b/ui/styles/globals.css
 index 70beb15..e506b8e 100644
 --- a/ui/styles/globals.css
@@ -1230,11 +2558,19 @@ index 70beb15..e506b8e 100644
  body { background: var(--moon-bg); color: var(--moon-text); font-family: Inter, ui-sans-serif, system-ui, sans-serif; line-height: 1.5; overflow: hidden; }
 diff --git a/ui/styles/lunar-lab.css b/ui/styles/lunar-lab.css
 new file mode 100644
-index 0000000..067d65b
+index 0000000..de57c84
 --- /dev/null
 +++ b/ui/styles/lunar-lab.css
-@@ -0,0 +1,786 @@
+@@ -0,0 +1,1012 @@
 +/* Lunar Lab is scoped to the experimental shell and its settings overlays. */
++.moon-lunar-lab .moon-lab-panel-header h2 {
++  flex: 1 1 0; min-inline-size: 0; overflow-wrap: anywhere; line-height: 1.25;
++}
++.moon-lunar-lab .moon-lab-panel-header > button { flex: 0 0 auto; }
++[data-moon-theme="light"] .moon-lunar-lab .moon-home:not(.is-home-editing) :is(.moon-home-greeting-widget, .moon-shortcut-label, .moon-widget-title) {
++  background: var(--moon-surface); color: var(--moon-text); border-radius: var(--moon-radius);
++  padding: var(--moon-space-1) var(--moon-space-2); text-shadow: none;
++}
 +.moon-lunar-lab:where(:not([data-lab-mode="classic"])) {
 +  --lunar-line: color-mix(in srgb, var(--moon-text) 17%, transparent);
 +  --lunar-accent-text: color-mix(in srgb, var(--moon-user-accent) 55%, var(--moon-text));
@@ -1659,13 +2995,13 @@ index 0000000..067d65b
 +  color: var(--moon-text);
 +  display: flex;
 +  flex-direction: column;
-+  inline-size: min(22.5rem, calc(100vw - 2rem));
++  inline-size: min(28rem, calc(100vw - 2rem));
 +  inset-block: min(100px, 18vh) var(--moon-space-4);
 +  inset-inline-end: var(--moon-space-4);
 +  min-block-size: 0;
 +  overflow: hidden;
 +  position: fixed;
-+  z-index: 80;
++  z-index: 115;
 +}
 +
 +.moon-lunar-lab .moon-lab-panel-header,
@@ -1836,10 +3172,6 @@ index 0000000..067d65b
 +  display: none;
 +}
 +
-+.moon-lunar-lab .moon-lab-panel {
-+  z-index: 115;
-+}
-+
 +.moon-lunar-lab .moon-lab-panel-body > h3 {
 +  font-size: var(--moon-font-body);
 +  font-weight: 620;
@@ -1983,10 +3315,6 @@ index 0000000..067d65b
 +  width: auto;
 +}
 +
-+.moon-lunar-lab[data-lab-mode="focus"] .moon-lab-toolbar-actions {
-+  display: none;
-+}
-+
 +.moon-lunar-lab[data-lab-mode="focus"] .moon-home::before {
 +  opacity: .42;
 +}
@@ -2019,4 +3347,230 @@ index 0000000..067d65b
 +.moon-lunar-lab[data-lab-mode="gamer"] .moon-home-search {
 +  border-color: var(--lunar-line);
 +  box-shadow: inset 0 -3px 0 var(--lunar-line), var(--moon-shadow-medium);
++}
++
++
++/* Preview thumbnails stay local to the picker. */
++.moon-lunar-lab .moon-lab-preset-grid {
++  display: grid;
++  gap: var(--moon-space-2);
++  grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr));
++}
++
++.moon-lunar-lab .moon-lab-preset-card {
++  align-content: start;
++  background: var(--moon-bg);
++  border: max(1px, var(--moon-border-width)) solid var(--lunar-panel-line);
++  border-radius: var(--moon-radius);
++  color: var(--moon-text);
++  display: grid;
++  gap: var(--moon-space-1);
++  min-inline-size: 0;
++  overflow-wrap: anywhere;
++  padding: var(--moon-space-2);
++  text-align: start;
++}
++
++.moon-lunar-lab .moon-lab-preset-card[aria-pressed="true"] {
++  background: var(--lunar-panel-tint);
++  border-color: var(--moon-user-accent);
++  box-shadow: inset 0 0 0 1px var(--moon-user-accent);
++}
++
++.moon-lunar-lab :is(.moon-lab-preset-name, .moon-lab-preset-current) {
++  font-size: var(--moon-font-caption);
++  line-height: 1.3;
++}
++
++.moon-lunar-lab .moon-lab-preset-name {
++  font-weight: 650;
++}
++
++.moon-lunar-lab .moon-lab-preset-current {
++  color: var(--moon-text-muted);
++}
++
++.moon-lunar-lab .moon-lab-preset-current:empty {
++  display: none;
++}
++
++.moon-lunar-lab .moon-lab-preset-thumbnail {
++  --thumbnail-accent: var(--moon-user-accent);
++  align-items: stretch;
++  background: var(--moon-surface-raised);
++  border: 1px solid var(--lunar-panel-line);
++  border-radius: max(4px, calc(var(--moon-radius) * .55));
++  display: grid;
++  gap: 2px;
++  grid-template: 6px 1fr / 8px minmax(0, 1fr);
++  height: 36px;
++  overflow: hidden;
++  padding: 3px;
++  pointer-events: none;
++}
++
++.moon-lunar-lab .moon-lab-thumbnail-toolbar {
++  background: color-mix(in srgb, var(--thumbnail-accent) 54%, var(--moon-surface));
++  border-radius: 2px;
++  grid-column: 1 / -1;
++}
++
++.moon-lunar-lab .moon-lab-thumbnail-tabs {
++  background: color-mix(in srgb, var(--thumbnail-accent) 25%, var(--moon-surface));
++}
++
++.moon-lunar-lab .moon-lab-thumbnail-home {
++  background: radial-gradient(ellipse at 50% 110%, color-mix(in srgb, var(--thumbnail-accent) 32%, var(--moon-bg)), var(--moon-bg));
++}
++
++.moon-lunar-lab [data-preset="minimal"] .moon-lab-thumbnail-toolbar {
++  border-radius: var(--moon-radius-pill);
++  margin-inline: 3px;
++}
++
++.moon-lunar-lab [data-preset="classic"] .moon-lab-preset-thumbnail {
++  --thumbnail-accent: var(--moon-text-muted);
++}
++
++.moon-lunar-lab [data-preset="focus"] .moon-lab-preset-thumbnail {
++  grid-template-columns: 22% minmax(0, 1fr);
++}
++
++.moon-lunar-lab [data-preset="focus"] .moon-lab-thumbnail-toolbar {
++  grid-column: 2;
++}
++
++.moon-lunar-lab [data-preset="focus"] .moon-lab-thumbnail-tabs {
++  grid-row: 1 / -1;
++}
++
++.moon-lunar-lab [data-preset="gamer"] .moon-lab-thumbnail-home {
++  border-block-end: 3px solid var(--thumbnail-accent);
++}
++
++.moon-lunar-lab [data-preset="custom"] .moon-lab-thumbnail-home {
++  background: repeating-linear-gradient(115deg, var(--moon-bg) 0 8px, var(--lunar-panel-tint) 8px 16px);
++}
++
++.moon-lunar-lab .moon-lab-offline-badge {
++  background: var(--moon-surface);
++  border: max(1px, var(--moon-border-width)) solid var(--moon-border);
++  border-radius: var(--moon-radius-pill);
++  color: var(--moon-text);
++  flex: 0 0 auto;
++  font-size: var(--moon-font-caption);
++  line-height: 1.15;
++  padding: var(--moon-space-1) var(--moon-space-2);
++  text-align: center;
++}
++
++.moon-lunar-lab .moon-lab-home-entry {
++  color: var(--moon-text);
++  display: inline-flex;
++  gap: var(--moon-space-1);
++  inset-block-start: var(--moon-space-3);
++  inset-inline-start: var(--moon-space-3);
++  margin: 0;
++  max-inline-size: min(15rem, calc(55% - var(--moon-space-4)));
++  overflow-wrap: anywhere;
++  position: absolute;
++  text-align: start;
++  white-space: normal;
++  width: auto;
++  z-index: 5;
++}
++
++.moon-lunar-lab .moon-home.is-home-editing > .moon-lab-home-entry {
++  display: none;
++}
++
++.moon-lunar-lab .moon-lab-home-entry .moon-icon {
++  flex: 0 0 auto;
++}
++
++.moon-lunar-lab .moon-lab-panel-status:not(:empty) {
++  background: var(--lunar-panel-tint);
++  color: var(--moon-text);
++  margin: var(--moon-space-2) var(--moon-space-4) 0;
++  padding: var(--moon-space-2);
++}
++
++.moon-lunar-lab :is(.moon-lab-panel-status, .moon-lab-chrome-status):empty {
++  border: 0;
++  display: block;
++  margin: 0;
++  padding: 0;
++}
++
++.moon-lunar-lab .moon-lab-chrome-status {
++  background: var(--moon-surface-raised);
++  color: var(--moon-text);
++  inset-block-start: var(--moon-space-2);
++  inset-inline-end: var(--moon-space-2);
++  max-inline-size: min(24rem, calc(100vw - 1rem));
++  position: fixed;
++  z-index: 90;
++}
++
++.moon-lunar-lab .moon-lab-chrome-status:not(:empty) {
++  padding: var(--moon-space-2);
++}
++
++.moon-lunar-lab[data-lab-mode="focus"] .moon-lab-toolbar-actions [data-lab-preview="true"] {
++  display: none;
++}
++
++@media (max-width: 760px) {
++  .moon-lunar-lab .moon-lab-offline-badge {
++    max-inline-size: 6em;
++    padding-inline: var(--moon-space-1);
++  }
++
++  .moon-lunar-lab .moon-lab-toolbar-actions {
++    max-inline-size: clamp(3.4rem, 17vw, 10rem);
++    overflow: auto hidden;
++    scrollbar-width: none;
++  }
++
++  .moon-lunar-lab :is(.moon-address, .moon-omnibox) {
++    min-inline-size: 0;
++  }
++
++  .moon-lunar-lab .moon-home:not(.is-home-editing) .moon-home-grid {
++    padding-block-start: max(var(--moon-home-padding), 3.25rem);
++  }
++}
++
++@media (max-width: 520px) {
++  .moon-lunar-lab .moon-lab-panel {
++    inline-size: calc(100vw - 2 * var(--moon-space-2));
++  }
++
++  .moon-lunar-lab :is(.moon-lab-panel-body, .moon-lab-panel-header) {
++    padding-inline: var(--moon-space-3);
++  }
++
++  .moon-lunar-lab .moon-lab-panel-body > form {
++    grid-template-columns: minmax(0, 1fr);
++  }
++}
++
++@media (max-height: 430px) {
++  .moon-lunar-lab .moon-lab-panel {
++    inset-block: var(--moon-space-2);
++  }
++}
++
++@media (prefers-reduced-motion: reduce) {
++  .moon-lunar-lab :is(.moon-lab-panel, .moon-lab-panel *, .moon-lab-home-entry) {
++    animation: none;
++    transition: none;
++  }
++}
++
++@media (forced-colors: active) {
++  .moon-lunar-lab .moon-lab-preset-card[aria-pressed="true"] {
++    border-color: Highlight;
++    outline: 1px solid Highlight;
++  }
 +}

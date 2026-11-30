@@ -26,6 +26,9 @@ jobs:
       - name: Install pinned dependencies without lifecycle scripts
         working-directory: moon
         run: npm ci --ignore-scripts
+      - name: Audit dependencies
+        working-directory: moon
+        run: npm audit --audit-level=moderate
       - name: Fetch Electron runtime
         working-directory: moon
         run: node node_modules/electron/install.js
@@ -41,6 +44,12 @@ jobs:
       - name: Exercise real Electron and SQLite
         working-directory: moon
         run: node scripts/lab-preview.mjs
+      - name: Real UI quality and idle samples
+        working-directory: moon
+        run: node scripts/lab-quality.mjs
+      - name: Recovery, persistence and owned compatibility fixtures
+        working-directory: moon
+        run: node node_modules/@playwright/test/cli.js test tests/e2e/site-compatibility.spec.ts tests/e2e/recovery.spec.ts tests/e2e/shutdown.spec.ts --workers=1
       - name: Generate synthetic scenarios (not real user research)
         working-directory: moon
         run: node scripts/simulate-ui-cohort.mjs
@@ -50,10 +59,17 @@ jobs:
       - name: Build unsigned experimental packages
         working-directory: moon
         run: node node_modules/electron-builder/out/cli/cli.js --config electron-builder.lab.cjs --win nsis portable --publish never
+      - name: Verify packaged security fuses
+        working-directory: moon
+        run: node scripts/verify-lab-fuses.mjs
+      - name: Disposable runner installation and removal
+        working-directory: moon
+        run: ./scripts/test-lab-installer.ps1
       - name: Checksums
         working-directory: moon
         run: |
           Compress-Archive -Path docs/simulation-100/* -DestinationPath release-lab/Moon-100-cenarios-sinteticos.zip
+          Compress-Archive -Path lab-evidence/* -DestinationPath release-lab/Moon-Lab4-Evidencias.zip
           Get-ChildItem release-lab | Where-Object { $_.Extension -in '.exe','.zip' } | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash)  $(Split-Path $_.Path -Leaf)" } | Set-Content release-lab/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
@@ -64,4 +80,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         working-directory: moon
         run: |
-          gh release create lunar-ui-lab-2026-11-30-r3 release-lab/*.exe release-lab/*.zip release-lab/SHA256SUMS.txt --repo heitgh/Moon-tests-1 --target "${{ github.sha }}" --prerelease --title "Moon UI Lab 3 — cinco bases e 100 cenários" --notes "Lab 3: bases Minimalista, Moon clássico, Foco (abas verticais), Gamer e Personalizado. Trocas reversíveis preservam wallpaper/cores e edições posteriores. ZIP contém relatório, painel HTML e 100 personas fictícias com jornadas de 90 dias; NÃO é pesquisa com usuários reais nem medição de retenção. Regras, incertezas e fontes acompanham o exercício. IA, MCP, extensões, conta e captura são apenas entradas visuais em preparação. Experimento independente de interface. Instalador e portátil Windows sem assinatura Authenticode. Perfil separado do Moon. Navegação web bloqueada nas abas; não constitui isolamento de rede do sistema. Sem novos agentes de IA. Não usar dados pessoais. Home, Studio e SQLite exercitados no Electron; instalação e remoção ainda precisam de homologação manual. Base pública 56aa125 + diferenças locais revisadas; alterações em lunar-lab.patch nesta branch."
+          gh release create lunar-ui-lab-2026-11-30-r4 release-lab/*.exe release-lab/*.zip release-lab/SHA256SUMS.txt --repo heitgh/Moon-tests-1 --target "${{ github.sha }}" --prerelease --title "Moon UI Lab 4 — clareza, captura e confiabilidade" --notes "Lab 4: entrada Personalizar meu Moon, cinco prévias sem autoaplicar, modal de teclado e avisos offline. Correções de recuperação, permissões e cookies. Bases Minimalista, Moon clássico, Foco (abas verticais), Gamer e Personalizado. Trocas reversíveis preservam wallpaper/cores e edições posteriores. ZIP contém relatório, painel HTML e 100 personas fictícias com jornadas de 90 dias; NÃO é pesquisa com usuários reais nem medição de retenção. Regras, incertezas e fontes acompanham o exercício. IA, MCP, extensões e conta continuam em preparação. Captura PNG do viewport é funcional e pede um destino ao usuário. Experimento independente de interface. Instalador e portátil Windows sem assinatura Authenticode. Perfil separado do Moon. Navegação web bloqueada nas abas; não constitui isolamento de rede do sistema. Sem novos agentes de IA. Não usar dados pessoais. Home, Studio e SQLite exercitados no Electron; Instalação e remoção silenciosas verificadas apenas em runner Windows descartável. Wizard manual, upgrade, assinatura de publicador e serviços externos ainda não homologados. Base pública 56aa125 + diferenças locais revisadas; alterações em lunar-lab.patch nesta branch."
