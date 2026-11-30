@@ -111,10 +111,10 @@ index 5fb641e..7c8ddc1 100644
  function dataBuffer(data: string, mimeType: string): Buffer {
 diff --git a/docs/LUNAR-LAB-HANDOFF.md b/docs/LUNAR-LAB-HANDOFF.md
 new file mode 100644
-index 0000000..423431d
+index 0000000..24147d6
 --- /dev/null
 +++ b/docs/LUNAR-LAB-HANDOFF.md
-@@ -0,0 +1,13 @@
+@@ -0,0 +1,15 @@
 +# Moon UI Lab — 2026-11-30
 +
 +Base: eda483d4afc93b1905a338d4e4597e04c3f5d215. Independent experimental interface; no Opera assets or implementation were imported.
@@ -128,6 +128,28 @@ index 0000000..423431d
 +Production checkout was not modified. Evidence: lab-evidence/home.png and settings.png (excluded from git). Profiles and generated output excluded from git.
 +
 +Final local suite: 347 tests passed in 72 files. GitHub test build: https://github.com/heitgh/Moon-tests-1/actions/runs/46358515181 (status must be checked). Local executable copy: Desktop/navegadores/moon/Moon-UI-Lab/Moon UI Lab.exe. Launch of the packaged executable was rejected by automatic command review; no alternative launch attempted. Local installer and portable are NotSigned. SHA256 setup: CB53CF7D344BBEB66B341CFE3EE9EC76EACD8226B8039469A4EF4BB44014F865; portable: 7DEDDED6EA0260A7B2A3B7DE71FDF8E4A47DB160C6A8F615BE0AE6387D9FEE47.
++
++CI COMPLETE: https://github.com/heitgh/Moon-tests-1/actions/runs/46358779075 concluded success. Published prerelease with Setup, Portable and SHA256SUMS: https://github.com/heitgh/Moon-tests-1/releases/tag/lunar-ui-lab-2026-11-30 . Remote build reproduces public base 56aa125 + local differences + UI via patch. Remote binaries differ from local hashes; use release SHA256SUMS for downloaded artifacts. Full interface overhaul and manual packaged validation remain pending.
+diff --git a/docs/UI-LAB-R2.md b/docs/UI-LAB-R2.md
+new file mode 100644
+index 0000000..fba9e5a
+--- /dev/null
++++ b/docs/UI-LAB-R2.md
+@@ -0,0 +1,14 @@
++# Moon UI Lab 2
++
++Experimental Windows build, 0.6.0-alpha.8.lab.2. Test repository only.
++
++- Minimal visual mode is the default. Open “Configurar barra lateral” or Moon Studio → “Estilo e barra lateral” to select “Moon clássico”. The choice persists locally.
++- Floating sidebar and address toolbar use the existing theme tokens. Visible sidebar tools and web-service shortcuts can be selected. A custom HTTP(S) shortcut rejects credentials and script URLs.
++- Music panel offers service shortcuts. Tab map lists tabs by workspace and activates a selected tab. Neither feature adds autonomous navigation or background accounts.
++- AI composer, MCP, extensions, account and screenshot entry points explicitly explain their unavailable state. This build does not implement AI inference, screen capture, sync, extensions or a real embedded media player.
++- The edition is offline for browser tab requests; external OS handlers inherited from Moon are outside that boundary. Web shortcuts therefore cannot load online content in this edition.
++- Classic restores the original visual layer; the laboratory quick entry remains as the return path. Home editing retains the existing widgets, themes, wallpapers and layout controls.
++
++Verification: real Electron exercises reversible mode changes and persistence after reload, Home, quick settings, media and tab-map panels, honest AI status, Moon Studio, and SQLite. Unit tests cover mode persistence and URL validation. Package installation, removal, assistive technology and prolonged use still require manual validation. No Authenticode certificate is configured. Keep system protections enabled.
++
++No production merge. Screenshots are generated from a separate lab profile without personal data. Future implementation of AI, MCP and account sync requires independent architecture and security review.
 diff --git a/docs/lunar-lab-design.md b/docs/lunar-lab-design.md
 new file mode 100644
 index 0000000..e29a7ee
@@ -239,22 +261,42 @@ index 0000000..59829fe
 +  portable: { artifactName: "Moon-UI-Lab-${version}-Windows-x64-Portable.${ext}" }
 +};
 diff --git a/main.js b/main.js
-index 77c37a7..e5acf05 100644
+index 77c37a7..860a8f0 100644
 --- a/main.js
 +++ b/main.js
-@@ -1 +1,7 @@
+@@ -1 +1,12 @@
 -import "./dist/types/apps/desktop/electron/main/main.js";
++/* global process */
 +import { app } from "electron";
 +import { join } from "node:path";
 +
 +// Laboratory build has its own identity and data directory before acquiring locks.
 +app.setName("Moon UI Lab");
-+app.setPath("userData", join(app.getPath("appData"), "Moon-UI-Lab"));
++const labData = process.env.NODE_ENV === "test" && process.env.MOON_TEST_PROFILE_DIR
++  ? join(process.env.MOON_TEST_PROFILE_DIR, "electron")
++  : join(app.getPath("appData"), "Moon-UI-Lab");
++app.setPath("userData", labData);
++app.setPath("sessionData", labData);
 +await import("./dist/types/apps/desktop/electron/main/main.js");
 diff --git a/package-lock.json b/package-lock.json
-index 911e8c6..d343e93 100644
+index 911e8c6..8ca01d9 100644
 --- a/package-lock.json
 +++ b/package-lock.json
+@@ -1,12 +1,12 @@
+ {
+   "name": "moon-browser",
+-  "version": "0.6.0-alpha.8",
++  "version": "0.6.0-alpha.8.lab.2",
+   "lockfileVersion": 3,
+   "requires": true,
+   "packages": {
+     "": {
+       "name": "moon-browser",
+-      "version": "0.6.0-alpha.8",
++      "version": "0.6.0-alpha.8.lab.2",
+       "license": "MIT",
+       "workspaces": [
+         "apps/desktop",
 @@ -29,7 +29,7 @@
          "@typescript-eslint/eslint-plugin": "^8.40.0",
          "@typescript-eslint/parser": "^8.40.0",
@@ -278,9 +320,17 @@ index 911e8c6..d343e93 100644
        "dependencies": {
          "@electron-internal/extract-zip": "^1.0.1",
 diff --git a/package.json b/package.json
-index 9ac504f..deb5c53 100644
+index 9ac504f..2334eb2 100644
 --- a/package.json
 +++ b/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "moon-browser",
+-  "version": "0.6.0-alpha.8",
++  "version": "0.6.0-alpha.8.lab.2",
+   "description": "Moon Browser — ergonomic, privacy-conscious and highly customizable desktop browser.",
+   "desktopName": "moon-browser.desktop",
+   "private": true,
 @@ -80,7 +80,7 @@
      "@typescript-eslint/eslint-plugin": "^8.40.0",
      "@typescript-eslint/parser": "^8.40.0",
@@ -292,11 +342,12 @@ index 9ac504f..deb5c53 100644
      "happy-dom": "^21.0.4",
 diff --git a/scripts/lab-preview.mjs b/scripts/lab-preview.mjs
 new file mode 100644
-index 0000000..70a658c
+index 0000000..664b29c
 --- /dev/null
 +++ b/scripts/lab-preview.mjs
-@@ -0,0 +1,27 @@
-+import { _electron as electron } from '@playwright/test';
+@@ -0,0 +1,51 @@
++/* global process, console, setTimeout */
++import { _electron as electron, expect } from '@playwright/test';
 +import { mkdir } from 'node:fs/promises';
 +import { resolve } from 'node:path';
 +await mkdir('lab-evidence', { recursive: true });
@@ -312,6 +363,29 @@ index 0000000..70a658c
 +  await page.getByLabel('Pular configuração inicial').click({timeout:15000}).catch(()=>{});
 +  await page.locator('.moon-browser-shell').waitFor({timeout:20000});
 +  await page.screenshot({path:'lab-evidence/home.png'});
++  await page.getByRole('button', {name:'Configurar barra lateral',exact:true}).click();
++  await expect(page.getByRole('dialog', {name:'Sua barra, do seu jeito'})).toBeVisible();
++  await page.screenshot({path:'lab-evidence/quick-settings.png'});
++  await page.getByLabel('Estilo da interface',{exact:true}).selectOption('classic');
++  await expect(page.locator('.moon-lunar-lab')).toHaveAttribute('data-lab-mode','classic');
++  await page.getByRole('button',{name:'Fechar painel rápido',exact:true}).click();
++  await page.screenshot({path:'lab-evidence/classic.png'});
++  await page.reload();
++  await expect(page.locator('.moon-lunar-lab')).toHaveAttribute('data-lab-mode','classic');
++  await page.getByRole('button', {name:'Configurar barra lateral',exact:true}).click();
++  await page.getByLabel('Estilo da interface',{exact:true}).selectOption('minimal');
++  await page.getByRole('button',{name:'Fechar painel rápido',exact:true}).click();
++  await page.getByRole('button',{name:'Moon AI · prévia',exact:true}).click();
++  await expect(page.getByText('Seu contexto permanece neste dispositivo.',{exact:false})).toBeVisible();
++  await page.getByRole('button',{name:'Fechar painel rápido',exact:true}).click();
++  await page.getByRole('button',{name:'Música e podcasts',exact:true}).click();
++  await expect(page.getByRole('button',{name:'Abrir Spotify',exact:true})).toBeVisible();
++  await page.screenshot({path:'lab-evidence/music.png'});
++  await page.getByRole('button',{name:'Fechar painel rápido',exact:true}).click();
++  await page.getByRole('button',{name:'Organizar abas',exact:true}).click();
++  await expect(page.getByRole('dialog',{name:'Seu mapa de abas'})).toBeVisible();
++  await page.screenshot({path:'lab-evidence/tab-map.png'});
++  await page.getByRole('button',{name:'Fechar painel rápido',exact:true}).click();
 +  console.log('sqlite', await app.evaluate(async ({app}) => {
 +    const {createRequire} = process.getBuiltinModule('module');
 +    const require = createRequire(app.getAppPath()+'/package.json');
@@ -323,6 +397,40 @@ index 0000000..70a658c
 +  await page.screenshot({path:'lab-evidence/settings.png'});
 +  console.log(JSON.stringify({title:await page.title(),url:page.url(),shell:await page.locator('.moon-browser-shell').count()}));
 +} finally { await app.close(); }
+diff --git a/tests/unit/lab-chrome.test.ts b/tests/unit/lab-chrome.test.ts
+new file mode 100644
+index 0000000..d5abe93
+--- /dev/null
++++ b/tests/unit/lab-chrome.test.ts
+@@ -0,0 +1,28 @@
++// @vitest-environment happy-dom
++import { afterEach, expect, it, vi } from 'vitest';
++import { installLabChrome } from '../../ui/lab/lab-chrome.js';
++
++afterEach(()=>{document.body.replaceChildren();localStorage.clear();});
++function mount(){
++  const root=document.createElement('div');const rail=document.createElement('aside');const toolbar=document.createElement('div');const home=document.createElement('main');root.append(rail,toolbar,home);document.body.append(root);
++  const navigate=vi.fn();const contentVisible=vi.fn(async()=>{});
++  installLabChrome({root,rail,toolbar,home,navigate,contentVisible,settings:vi.fn(),tabs:()=>[{id:'one',title:'Minha aba',url:'moon://newtab'}],activate:vi.fn(),railControls:new Map()});
++  return {root,navigate,contentVisible};
++}
++async function quick(root:HTMLElement){(root.querySelector('[aria-label="Configurar barra lateral"]') as HTMLButtonElement).click();await vi.waitFor(()=>expect(root.querySelector('[role="dialog"]')).not.toBeNull());}
++it('defaults to minimal and persists a reversible classic choice',async()=>{
++  const {root}=mount();expect(root.dataset.labMode).toBe('minimal');await quick(root);
++  const select=root.querySelector('select')!;select.value='classic';select.dispatchEvent(new Event('change'));
++  expect(root.dataset.labMode).toBe('classic');expect(JSON.parse(localStorage.getItem('moon:lab:chrome:v2')!).mode).toBe('classic');
++  select.value='minimal';select.dispatchEvent(new Event('change'));expect(root.dataset.labMode).toBe('minimal');
++});
++it('rejects script URLs and credentials without navigating',async()=>{
++  const {root,navigate}=mount();await quick(root);const input=root.querySelector('input[type=url]') as HTMLInputElement;const form=input.closest('form')!;
++  for(const value of ['javascript:alert(1)','https://user:password@example.com']){input.value=value;form.dispatchEvent(new Event('submit',{cancelable:true}));expect(root.textContent).toContain('sem credenciais');}
++  expect(navigate).not.toHaveBeenCalled();expect(localStorage.getItem('moon:lab:chrome:v2')).toBeNull();
++});
++it('never presents placeholder AI as a completed request',async()=>{
++  const {root,navigate,contentVisible}=mount();(root.querySelector('[aria-label="Moon AI · prévia"]') as HTMLButtonElement).click();await vi.waitFor(()=>expect(root.querySelector('[role="dialog"]')).not.toBeNull());
++  expect(root.textContent).toContain('ainda não estão disponíveis');expect(contentVisible).toHaveBeenCalledWith(false);expect(navigate).not.toHaveBeenCalled();
++});
++
 diff --git a/tests/unit/update-checker.test.ts b/tests/unit/update-checker.test.ts
 index ed3dfd6..4b4e72c 100644
 --- a/tests/unit/update-checker.test.ts
@@ -421,10 +529,16 @@ index 0000000..893659d
 +  });
 +});
 diff --git a/ui/browser-shell.ts b/ui/browser-shell.ts
-index f2473d7..0ae55f8 100644
+index f2473d7..b4d99b4 100644
 --- a/ui/browser-shell.ts
 +++ b/ui/browser-shell.ts
-@@ -177,6 +177,7 @@ class BrowserShell {
+@@ -1,4 +1,5 @@
+ import { PrivacyPanel } from "./privacy/privacy-panel.js";
++import { installLabChrome } from "./lab/lab-chrome.js";
+ import { ResourcesPanel, RESOURCE_SIDEBAR_KEY } from "./resources/resources-panel.js";
+ import { DownloadShelf } from "./downloads/download-shelf.js";
+ import type { NativeUpdateState } from "../packages/ipc/native-update-contract.js";
+@@ -177,6 +178,7 @@ class BrowserShell {
    #resizeObserver: ResizeObserver | undefined;
  
    constructor(readonly container: HTMLElement) {
@@ -432,6 +546,156 @@ index f2473d7..0ae55f8 100644
      this.#researchPanel = new ResearchPanel({ bridge: this.#bridge, context: () => ({ workspaceId: this.#workspaceId, private: this.#windowPrivate || this.#windowGuest, tabs: [...this.#tabs.values()] }), saveNote: async (title, markdown, url) => {
        const saved = await this.#mutateProfileData({ type: "note:save", value: { id: `note-${crypto.randomUUID()}`, kind: "note", title, content: markdown, format: "markdown", pinned: false, favorite: false, tags: ["pesquisa"], workspaceId: this.#workspaceId, ...(url ? { sourceUrl: url } : {}) }, expectedRevision: 0 });
        if (saved) await this.#reloadProfileData(); return saved;
+@@ -326,6 +328,10 @@ class BrowserShell {
+     const content = el("div", "moon-content"); this.#renderHomeShortcuts(); this.#stage.append(this.#home, this.#viewport, this.#status); content.append(this.#stage);
+     this.#zenExit.append(el("span", "", "Sair do Foco")); this.#zenExit.hidden = true; this.#zenExit.addEventListener("click", () => this.#focus?.end());
+     main.append(tabsBar, this.#toolbar.element, this.#workspaceBar.element, content, this.#downloadShelf.element); shell.append(this.#chromeWallpaper, rail, this.#drawer, main); this.container.replaceChildren(shell, this.#zenExit);
++    installLabChrome({root:this.container, rail, toolbar:this.#toolbar.accessories, home:this.#home,
++      navigate:url=>{void this.#navigate(url);}, settings:()=>{void this.#openSettings();},
++      contentVisible:visible=>this.#bridge?.setContentVisible(visible && !this.#settings) ?? Promise.resolve(),
++      tabs:()=>[...this.#tabs.values()], activate:id=>{void this.#activate(id);}, railControls:this.#rail, workspaces:()=>this.#workspaces});
+     this.#renderAdblock();
+   }
+ 
+diff --git a/ui/browser-shell/components/toolbar.ts b/ui/browser-shell/components/toolbar.ts
+index 66f9478..c749eec 100644
+--- a/ui/browser-shell/components/toolbar.ts
++++ b/ui/browser-shell/components/toolbar.ts
+@@ -33,6 +33,7 @@ export class Toolbar {
+   readonly ai = button("moon-ai-button", "Abrir Moon AI", "sparkles");
+   readonly address = element("form", "moon-address");
+   readonly spacer = element("span", "moon-toolbar-spacer");
++  readonly accessories = element("div", "moon-lab-toolbar-slot");
+ 
+   constructor(readonly actions: ToolbarActions, readonly features: { readonly ai: boolean; readonly modules: boolean } = { ai: false, modules: false }) {
+     this.back.addEventListener("click", actions.onBack);
+@@ -77,7 +78,7 @@ export class Toolbar {
+     } as const;
+     const ordered: HTMLElement[] = [];
+     for (const item of layout.toolbar.items) { const node = nodes[item.id]; const available = item.id === "ai" ? this.features.ai : item.id === "modules" ? this.features.modules : true; node.hidden = !item.visible || !available; ordered.push(node); }
+-    this.element.replaceChildren(...ordered);
++    this.element.replaceChildren(...ordered, this.accessories);
+     this.element.classList.toggle("is-auto-hide", layout.toolbar.autoHide);
+   }
+ 
+diff --git a/ui/lab/lab-chrome.ts b/ui/lab/lab-chrome.ts
+new file mode 100644
+index 0000000..1a411ce
+--- /dev/null
++++ b/ui/lab/lab-chrome.ts
+@@ -0,0 +1,112 @@
++import { button, element, icon } from '../browser-shell/dom.js';
++
++type Mode = 'minimal' | 'classic';
++interface LabOptions {
++  root: HTMLElement; rail: HTMLElement; toolbar: HTMLElement; home: HTMLElement;
++  navigate(url: string): void; settings(): void;
++  contentVisible(visible: boolean): Promise<void>;
++  tabs(): readonly {id: string; title: string; url: string; workspaceId?: string}[];
++  activate(id: string): void;
++  railControls: ReadonlyMap<string, HTMLElement>;
++  workspaces?: ()=>readonly {id:string;name:string}[];
++}
++const KEY = 'moon:lab:chrome:v2';
++function safeSite(value: string): string {
++  if(!value.trim())return '';
++  const url=new URL(value.trim());
++  if(!['http:','https:'].includes(url.protocol)||url.username||url.password)throw new Error('Invalid site');
++  return url.href;
++}
++const services = [
++  ['chatgpt', 'ChatGPT', 'https://chatgpt.com', 'sparkles'],
++  ['music', 'Música e podcasts', 'https://open.spotify.com', 'play'],
++  ['youtube', 'YouTube', 'https://youtube.com', 'play'],
++  ['whatsapp', 'WhatsApp', 'https://web.whatsapp.com', 'note']
++] as const;
++export function installLabChrome(o: LabOptions): void {
++  let mode: Mode = 'minimal'; let enabled: string[] = ['chatgpt','music']; let custom = '';
++  let hiddenTools = ['commands','profiles','translate','research','focus','history','downloads'];
++  try { const saved = JSON.parse(localStorage.getItem(KEY) || '{}');
++    if (saved.mode === 'classic') mode = 'classic';
++    if (Array.isArray(saved.enabled)) enabled = saved.enabled.filter((id: unknown): id is string => typeof id === 'string' && services.some(s=>s[0]===id));
++    if (typeof saved.custom === 'string') { try { custom = safeSite(saved.custom); } catch { custom = ''; } }
++    if (Array.isArray(saved.hiddenTools)) hiddenTools = saved.hiddenTools.filter((id: unknown): id is string=>typeof id==='string' && o.railControls.has(id) && id!=='settings');
++  } catch { /* Invalid optional preferences use the laboratory defaults. */ }
++  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({mode,enabled,custom,hiddenTools})); } catch { notice.textContent = 'Não foi possível salvar suas preferências neste perfil.'; } };
++  const applyTools = () => { for(const [id,control] of o.railControls) control.dataset.labHidden = String(hiddenTools.includes(id)); };
++  applyTools();
++  o.root.dataset.labMode = mode;
++  const panel = element('section','moon-lab-panel'); panel.hidden = true;
++  panel.setAttribute('role','dialog'); panel.setAttribute('aria-modal','false');
++  const header = element('header','moon-lab-panel-header');
++  const title = element('h2',''); title.id='moon-lab-panel-title'; panel.setAttribute('aria-labelledby',title.id);
++  const close = button('moon-icon-button','Fechar painel rápido'); close.append(icon('close'));
++  const body = element('div','moon-lab-panel-body');
++  const notice = element('p','moon-lab-notice','Laboratório visual offline. Os serviços abrem como atalhos web; nenhuma conta está conectada.');
++  let opener: HTMLElement | undefined; let generation = 0;
++  let visibility = Promise.resolve();
++  const setVisible = (visible:boolean) => { visibility = visibility.catch(()=>{}).then(()=>o.contentVisible(visible)); return visibility; };
++  async function hide(): Promise<void> { const current=++generation; panel.hidden = true; panel.remove(); await setVisible(true).catch(()=>{}); if(current===generation)opener?.focus(); }
++  close.addEventListener('click',()=>{void hide();});
++  header.append(title,close); panel.append(header,body);
++  panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();void hide();}});
++  async function show(label: string, build: ()=>void, from?: HTMLElement): Promise<void> {
++    const current = ++generation; opener = from || document.activeElement as HTMLElement;
++    await setVisible(false).catch(()=>{});
++    if(current!==generation) return;
++    title.textContent=label; body.replaceChildren(); build(); o.root.append(panel); panel.hidden=false; close.focus();
++  }
++  const action = (parent: HTMLElement, label: string, name: Parameters<typeof icon>[0], run: (b: HTMLButtonElement)=>void) => {
++    const b=button('moon-rail-button moon-lab-rail-action',label); b.append(icon(name)); b.addEventListener('click',()=>run(b)); parent.append(b); return b;
++  };
++  const links = element('div','moon-lab-rail-services');
++  function renderLinks(): void { links.replaceChildren(); services.filter(s=>enabled.includes(s[0])).forEach(s=>action(links,s[1],s[3],b=>{
++    if(s[0]==='music') { void show('Música e podcasts',()=>{
++      body.append(element('p','moon-lab-notice','Seus serviços em um só lugar. Esta edição offline mostra os atalhos; a reprodução depende de navegação online.'));
++      const grid=element('div','moon-lab-service-grid');
++      for(const [name,url] of [['Spotify','https://open.spotify.com'],['YouTube Music','https://music.youtube.com'],['Deezer','https://www.deezer.com'],['Apple Music','https://music.apple.com']]){const link=button('moon-lab-service',`Abrir ${name}`);link.textContent=name!;link.addEventListener('click',()=>{void hide().then(()=>o.navigate(url!));});grid.append(link);}body.append(grid);
++    },b); } else o.navigate(s[2]);
++  }));
++    if(custom) action(links,'Meu site','grid',()=>o.navigate(custom)); }
++  o.rail.insertBefore(links,o.rail.querySelector('.moon-rail-spacer')); renderLinks();
++  const openQuick = (from?: HTMLElement) => { void show('Sua barra, do seu jeito',()=>{
++    body.append(element('p','moon-lab-notice','Escolha o essencial. Suas configurações completas continuam no Moon Studio.'));
++    const label=element('label','moon-lab-quick-row','Estilo da interface');
++    const select=document.createElement('select'); select.className='moon-lab-mode-switch'; select.setAttribute('aria-label','Estilo da interface');
++    for(const [value,text] of [['minimal','Minimalista · padrão'],['classic','Moon clássico']]) { const opt=document.createElement('option');opt.value=value!;opt.textContent=text!;select.append(opt); }
++    select.value=mode; select.addEventListener('change',()=>{mode=select.value==='classic'?'classic':'minimal';o.root.dataset.labMode=mode;save();});label.append(select);body.append(label);
++    body.append(element('h3','','Ferramentas do Moon'));
++    for(const [id,control] of o.railControls){if(id==='settings'||control.hidden)continue;const row=element('label','moon-lab-quick-row',control.getAttribute('aria-label')||id);const check=document.createElement('input');check.type='checkbox';check.checked=!hiddenTools.includes(id);check.addEventListener('change',()=>{hiddenTools=check.checked?hiddenTools.filter(x=>x!==id):[...hiddenTools,id];applyTools();save();});row.append(check);body.append(row);}
++    body.append(element('h3','','Serviços na lateral'));
++    for(const [id,name] of services) { const row=element('label','moon-lab-quick-row',name); const input=document.createElement('input');input.type='checkbox';input.checked=enabled.includes(id);input.addEventListener('change',()=>{enabled=input.checked?[...enabled,id]:enabled.filter(x=>x!==id);save();renderLinks();});row.append(input);body.append(row); }
++    const form=document.createElement('form'); const site=document.createElement('input');site.type='url';site.placeholder='https://seu-site.com';site.value=custom;site.setAttribute('aria-label','Endereço do meu site');
++    const submit=button('moon-secondary-button','Salvar site');submit.textContent='Salvar site';submit.type='submit';
++    const status=element('p','moon-lab-notice');status.setAttribute('role','status');
++    form.addEventListener('submit',e=>{e.preventDefault();try{const url=site.value.trim()?new URL(site.value.trim()):undefined;if(url&&(!['https:','http:'].includes(url.protocol)||url.username||url.password))throw Error();custom=url?.href||'';save();renderLinks();status.textContent=custom?'Atalho salvo. A navegação está bloqueada nesta edição offline.':'Atalho removido.';}catch{status.textContent='Use um endereço HTTP ou HTTPS sem credenciais.';}});
++    form.append(site,submit,status);body.append(element('h3','','Seu site favorito'),form,notice);
++    const studio=button('moon-primary-button','Abrir Moon Studio');studio.textContent='Abrir Moon Studio';studio.addEventListener('click',()=>{void hide().then(()=>o.settings());});body.append(studio);
++  },from); };
++  action(o.rail,'Configurar barra lateral','settings',b=>openQuick(b));
++  const tools=element('div','moon-lab-toolbar-actions');
++  action(tools,'Organizar abas','grid',b=>{void show('Seu mapa de abas',()=>{
++    body.append(element('p','moon-lab-notice','As áreas de trabalho reúnem contexto. Selecione uma aba para retomar.'));
++    const groups=new Map<string, ReturnType<LabOptions['tabs']>[number][]>();
++    for(const tab of o.tabs()){const key=tab.workspaceId||'Atual';groups.set(key,[...(groups.get(key)||[]),tab]);}
++    for(const [workspace,tabs] of groups){const group=element('section','moon-lab-tab-group');group.append(element('h3','',`${o.workspaces?.().find(w=>w.id===workspace)?.name || 'Área atual'} · ${tabs.length}`));for(const tab of tabs){const item=button('moon-lab-service',`Retomar ${tab.title}`);item.textContent=tab.title||'Nova guia';item.addEventListener('click',()=>{void hide().then(()=>o.activate(tab.id));});group.append(item);}body.append(group);}
++  },b);});
++  const unavailable=(label:string,description:string,b?:HTMLElement)=>{void show(label,()=>{body.append(element('p','moon-lab-notice',description));},b);};
++  action(tools,'Instantâneo da página · em preparação','download',b=>unavailable('Instantâneo da página','A captura nativa ainda não está conectada nesta versão visual. Nenhuma imagem foi capturada.',b));
++  action(tools,'Conexões MCP · em preparação','plugin',b=>unavailable('Conexões MCP','Nenhum servidor conectado. A conexão e as permissões por ferramenta serão implementadas em uma etapa futura.',b));
++  action(tools,'Extensões · em preparação','grid',b=>unavailable('Extensões','A instalação de extensões ainda não está habilitada. Este espaço receberá sua biblioteca e os controles de permissão.',b));
++  action(tools,'Conta Moon · em preparação','moon',b=>unavailable('Sua conta Moon','Você está usando um perfil local. Login, sincronização de favoritos, histórico, downloads e temas ainda não estão disponíveis. Nenhum dado será enviado.',b));
++  action(tools,'Moon AI · prévia','sparkles',b=>unavailable('Moon AI','A interface está pronta para receber um provedor. Pesquisa com IA, resumo de páginas e conversa ainda não estão disponíveis. Seu contexto permanece neste dispositivo.',b));
++  o.toolbar.append(tools);
++  const composer=element('section','moon-lab-composer');
++  composer.append(element('div','moon-lab-composer-header','Um lugar para suas próximas ideias'));
++  const input=document.createElement('textarea');input.className='moon-lab-composer-body';input.rows=2;input.placeholder='Pesquisar, explorar ou começar uma conversa…';input.setAttribute('aria-label','Pesquisar com o Moon');
++  const actions=element('div','moon-lab-composer-actions');const search=button('moon-primary-button','Pesquisar na web');search.textContent='Pesquisar';search.addEventListener('click',()=>{if(input.value.trim())o.navigate(input.value.trim());});
++  const ai=button('moon-secondary-button','Conversa com IA · em preparação');ai.textContent='Conversa · em breve';ai.addEventListener('click',()=>unavailable('Moon AI','Nenhuma mensagem foi enviada. Escolha de provedor e conversa estarão disponíveis futuramente.'));
++  actions.append(element('span','moon-lab-notice','Web disponível na versão online · IA em preparação'),search,ai);composer.append(input,actions);o.home.append(composer);
++  const settingsObserver = new MutationObserver(()=>{const studio=o.root.querySelector('.moon-settings-sidebar');if(studio&&!studio.querySelector('.moon-lab-settings-entry')){const entry=button('moon-secondary-button moon-lab-settings-entry','Estilo e barra lateral');entry.textContent='Estilo e barra lateral';entry.addEventListener('click',()=>openQuick(entry));studio.append(entry);}});
++  settingsObserver.observe(o.root,{childList:true,subtree:true});
++}
 diff --git a/ui/styles/globals.css b/ui/styles/globals.css
 index 70beb15..e506b8e 100644
 --- a/ui/styles/globals.css
@@ -445,12 +709,12 @@ index 70beb15..e506b8e 100644
  body { background: var(--moon-bg); color: var(--moon-text); font-family: Inter, ui-sans-serif, system-ui, sans-serif; line-height: 1.5; overflow: hidden; }
 diff --git a/ui/styles/lunar-lab.css b/ui/styles/lunar-lab.css
 new file mode 100644
-index 0000000..8d0c32d
+index 0000000..bf1f881
 --- /dev/null
 +++ b/ui/styles/lunar-lab.css
-@@ -0,0 +1,325 @@
+@@ -0,0 +1,724 @@
 +/* Lunar Lab is scoped to the experimental shell and its settings overlays. */
-+.moon-lunar-lab {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) {
 +  --lunar-line: color-mix(in srgb, var(--moon-text) 17%, transparent);
 +  --lunar-accent-text: color-mix(in srgb, var(--moon-user-accent) 55%, var(--moon-text));
 +  --lunar-selection: color-mix(in srgb, var(--moon-user-accent) 13%, var(--moon-surface));
@@ -458,63 +722,63 @@ index 0000000..8d0c32d
 +  --lunar-orbit-shadow: color-mix(in srgb, var(--moon-region-home) 76%, var(--moon-user-accent));
 +}
 +
-+[data-moon-theme="light"] .moon-lunar-lab {
++[data-moon-theme="light"] .moon-lunar-lab:where(:not([data-lab-mode="classic"])) {
 +  --lunar-line: color-mix(in srgb, var(--moon-text) 22%, transparent);
 +  --lunar-orbit: color-mix(in srgb, var(--moon-user-accent) 36%, #64758c);
 +  --lunar-orbit-shadow: color-mix(in srgb, var(--moon-region-home) 65%, #e6edf6);
 +}
 +
 +/* Keep the existing window geometry and drag regions. */
-+.moon-lunar-lab :is(.moon-tabs-bar, .moon-toolbar-v2, .moon-rail, .moon-workspaces) {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) :is(.moon-tabs-bar, .moon-toolbar-v2, .moon-rail, .moon-workspaces) {
 +  border-color: var(--lunar-line);
 +}
 +
-+.moon-lunar-lab .moon-tab:not(.is-active) {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-tab:not(.is-active) {
 +  background: transparent;
 +}
 +
-+.moon-lunar-lab .moon-tab:hover,
-+.moon-lunar-lab .moon-tab.is-active {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-tab:hover,
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-tab.is-active {
 +  background: var(--lunar-selection);
 +  border-color: var(--lunar-line);
 +  color: var(--moon-text);
 +}
 +
-+.moon-lunar-lab .moon-tab.is-active::before {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-tab.is-active::before {
 +  background: var(--moon-user-accent);
 +}
 +
-+.moon-lunar-lab .moon-tab-close:hover,
-+.moon-lunar-lab .moon-window-control:hover:not(.moon-window-close),
-+.moon-lunar-lab .moon-workspace-chip:hover {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-tab-close:hover,
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-window-control:hover:not(.moon-window-close),
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-workspace-chip:hover {
 +  background: color-mix(in srgb, var(--moon-text) 10%, transparent);
 +  color: var(--moon-text);
 +}
 +
-+.moon-lunar-lab :is(.moon-rail-button, .moon-workspace-chip).is-active {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) :is(.moon-rail-button, .moon-workspace-chip).is-active {
 +  background: var(--lunar-selection);
 +  box-shadow: inset 0 0 0 var(--moon-border-width) var(--lunar-line);
 +  color: var(--lunar-accent-text);
 +}
 +
-+.moon-lunar-lab .moon-workspaces-label {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-workspaces-label {
 +  font-weight: 580;
 +  letter-spacing: .025em;
 +}
 +
-+.moon-lunar-lab .moon-address {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-address {
 +  background: color-mix(in srgb, var(--moon-surface) 90%, transparent);
 +  border-color: var(--lunar-line);
 +  border-radius: var(--moon-radius);
 +}
 +
-+.moon-lunar-lab .moon-address:focus-within {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-address:focus-within {
 +  border-color: var(--moon-user-accent);
 +  box-shadow: 0 0 0 2px var(--moon-user-accent-soft);
 +}
 +
 +/* A static horizon above the wallpaper and below the interactive grid. */
-+.moon-lunar-lab .moon-home::before {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-home::before {
 +  background:
 +    radial-gradient(ellipse 76% 52% at 50% 112%,
 +      color-mix(in srgb, var(--lunar-orbit-shadow) 53%, transparent) 67%,
@@ -533,44 +797,44 @@ index 0000000..8d0c32d
 +  z-index: 2;
 +}
 +
-+.moon-lunar-lab .moon-home-clock {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-home-clock {
 +  font-size: clamp(2.15em, 6.6vh, 4.35em);
 +  font-variant-numeric: lining-nums tabular-nums;
 +  font-weight: 350;
 +  letter-spacing: -.06em;
 +}
 +
-+.moon-lunar-lab .moon-home-date {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-home-date {
 +  color: var(--moon-text);
 +  font-size: .86em;
 +  font-weight: 530;
 +}
 +
-+.moon-lunar-lab .moon-home[data-preset="minimal"] .moon-home-clock {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-home[data-preset="minimal"] .moon-home-clock {
 +  justify-content: flex-end;
 +  padding-inline-end: var(--moon-space-4);
 +}
 +
-+.moon-lunar-lab .moon-home[data-preset="minimal"] .moon-home-date {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-home[data-preset="minimal"] .moon-home-date {
 +  justify-content: flex-start;
 +  padding-inline-start: var(--moon-space-4);
 +}
 +
-+.moon-lunar-lab .moon-home[data-preset="minimal"]:not(.is-home-editing) .moon-home-greeting-widget > .moon-widget-title {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-home[data-preset="minimal"]:not(.is-home-editing) .moon-home-greeting-widget > .moon-widget-title {
 +  display: none;
 +}
 +
-+.moon-lunar-lab .moon-home[data-preset="minimal"]:not(.is-home-editing) .moon-home-search {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-home[data-preset="minimal"]:not(.is-home-editing) .moon-home-search {
 +  grid-column: 1 / -1;
 +  justify-self: center;
 +  width: min(100%, 42rem);
 +}
 +
-+.moon-lunar-lab .moon-home-logo {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-home-logo {
 +  filter: none;
 +}
 +
-+.moon-lunar-lab .moon-home-search {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-home-search {
 +  background: color-mix(in srgb, var(--moon-surface) calc(var(--moon-widget-opacity, var(--moon-card-opacity)) * 100%), transparent);
 +  border-color: var(--lunar-line);
 +  border-radius: calc(var(--moon-radius) + 2px);
@@ -579,22 +843,22 @@ index 0000000..8d0c32d
 +  padding: calc(6px * var(--moon-spacing-scale)) calc(8px * var(--moon-spacing-scale)) calc(6px * var(--moon-spacing-scale)) calc(14px * var(--moon-spacing-scale));
 +}
 +
-+.moon-lunar-lab .moon-home-search:focus-within {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-home-search:focus-within {
 +  border-color: var(--moon-user-accent);
 +  box-shadow: 0 0 0 2px var(--moon-user-accent-soft);
 +}
 +
-+.moon-lunar-lab .moon-home-search-input {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-home-search-input {
 +  color: var(--moon-text);
 +  font-size: max(var(--moon-font-body), .86em);
 +}
 +
-+.moon-lunar-lab .moon-home-search-input::placeholder,
-+.moon-lunar-lab .moon-shortcut {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-home-search-input::placeholder,
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-shortcut {
 +  color: var(--moon-text-muted);
 +}
 +
-+.moon-lunar-lab .moon-home-search-button {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-home-search-button {
 +  background: var(--lunar-selection);
 +  border: var(--moon-border-width) solid var(--lunar-line);
 +  border-radius: max(4px, calc(var(--moon-radius) - 2px));
@@ -602,68 +866,68 @@ index 0000000..8d0c32d
 +  flex: 0 0 var(--moon-control-height);
 +}
 +
-+.moon-lunar-lab :is(.moon-home-search-button, .moon-shortcut-button):hover {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) :is(.moon-home-search-button, .moon-shortcut-button):hover {
 +  border-color: var(--moon-user-accent);
 +  color: var(--lunar-accent-text);
 +}
 +
-+.moon-lunar-lab .moon-shortcut-mark {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-shortcut-mark {
 +  background: color-mix(in srgb, var(--moon-surface) 92%, transparent);
 +  border-color: var(--lunar-line);
 +  box-shadow: none;
 +  color: var(--moon-text);
 +}
 +
-+.moon-lunar-lab .moon-shortcut-button:hover .moon-shortcut-mark {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-shortcut-button:hover .moon-shortcut-mark {
 +  border-color: var(--moon-user-accent);
 +  transform: none;
 +}
 +
-+.moon-lunar-lab .moon-shortcut-label {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-shortcut-label {
 +  color: var(--moon-text);
 +}
 +
-+.moon-lunar-lab .moon-widget-title {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-widget-title {
 +  font-weight: 590;
 +  letter-spacing: 0;
 +  text-transform: none;
 +}
 +
 +/* Studio uses a continuous reading surface with dividers between groups. */
-+.moon-lunar-lab .moon-settings-modal {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-settings-modal {
 +  border-color: var(--lunar-line);
 +  box-shadow: 0 calc(23px * var(--moon-elevation)) calc(72px * var(--moon-elevation)) rgb(0 0 0 / calc(.48 * var(--moon-shadow-strength)));
 +}
 +
-+.moon-lunar-lab .moon-settings-sidebar {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-settings-sidebar {
 +  background: color-mix(in srgb, var(--moon-bg) 74%, var(--moon-surface));
 +  border-color: var(--lunar-line);
 +}
 +
-+.moon-lunar-lab .moon-settings-sidebar > h2 {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-settings-sidebar > h2 {
 +  font-size: var(--moon-font-caption);
 +  font-weight: 600;
 +  letter-spacing: 0;
 +  text-transform: none;
 +}
 +
-+.moon-lunar-lab .moon-settings-brand,
-+.moon-lunar-lab .moon-settings-nav.is-active,
-+.moon-lunar-lab .moon-settings-nav:hover {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-settings-brand,
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-settings-nav.is-active,
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-settings-nav:hover {
 +  color: var(--lunar-accent-text);
 +}
 +
-+.moon-lunar-lab .moon-settings-nav.is-active {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-settings-nav.is-active {
 +  background: var(--lunar-selection);
 +  border-inline-start: 2px solid var(--moon-user-accent);
 +  padding-inline-start: calc(var(--moon-space-3) - 2px);
 +}
 +
-+.moon-lunar-lab :is(.moon-settings-topbar, .moon-settings-footer) {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) :is(.moon-settings-topbar, .moon-settings-footer) {
 +  border-color: var(--lunar-line);
 +}
 +
-+.moon-lunar-lab .moon-settings-page-intro {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-settings-page-intro {
 +  align-items: baseline;
 +  display: grid;
 +  gap: var(--moon-space-2) var(--moon-space-3);
@@ -671,21 +935,21 @@ index 0000000..8d0c32d
 +  margin-block-end: var(--moon-space-6);
 +}
 +
-+.moon-lunar-lab .moon-settings-page-intro h1 {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-settings-page-intro h1 {
 +  font-size: clamp(1.5rem, 3vw, 2.125rem);
 +  font-weight: 620;
 +  letter-spacing: -.04em;
 +  overflow-wrap: anywhere;
 +}
 +
-+.moon-lunar-lab .moon-settings-page-intro p {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-settings-page-intro p {
 +  grid-column: 1 / -1;
 +  grid-row: 2;
 +  margin: 0;
 +  max-inline-size: 58ch;
 +}
 +
-+.moon-lunar-lab .moon-settings-page-intro .moon-scope-badge {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-settings-page-intro .moon-scope-badge {
 +  color: var(--lunar-accent-text);
 +  grid-column: 2;
 +  grid-row: 1;
@@ -694,84 +958,483 @@ index 0000000..8d0c32d
 +  position: static;
 +}
 +
-+.moon-lunar-lab .moon-setting-group {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-setting-group {
 +  border: 0;
 +  border-block-start: var(--moon-border-width) solid var(--lunar-line);
 +  border-radius: 0;
 +  padding: var(--moon-space-5) 0;
 +}
 +
-+.moon-lunar-lab .moon-setting-group-header {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-setting-group-header {
 +  gap: var(--moon-space-3);
 +}
 +
-+.moon-lunar-lab .moon-setting-group-header h3 {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-setting-group-header h3 {
 +  font-size: max(var(--moon-font-body), .95em);
 +  font-weight: 630;
 +}
 +
-+.moon-lunar-lab :is(.moon-settings-search, .moon-settings-input, .moon-customization-modal .moon-select) {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) :is(.moon-settings-search, .moon-settings-input, .moon-customization-modal .moon-select) {
 +  background: color-mix(in srgb, var(--moon-bg) 70%, var(--moon-surface));
 +  border-color: var(--lunar-line);
 +}
 +
-+.moon-lunar-lab :is(.moon-settings-close, .moon-secondary-button) {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) :is(.moon-settings-close, .moon-secondary-button) {
 +  color: var(--moon-text);
 +}
 +
-+.moon-lunar-lab :is(.moon-tabs-bar, .moon-toolbar-v2, .moon-rail, .moon-home, .moon-settings-overlay) :is(button, a, select, input, textarea, [tabindex]):focus-visible {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) :is(.moon-tabs-bar, .moon-toolbar-v2, .moon-rail, .moon-home, .moon-settings-overlay) :is(button, a, select, input, textarea, [tabindex]):focus-visible {
 +  outline: 2px solid var(--lunar-accent-text);
 +  outline-offset: -2px;
 +}
 +
-+.moon-lunar-lab .moon-home-search-input:focus-visible {
++.moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-home-search-input:focus-visible {
 +  outline: 0;
 +}
 +
 +/* The home grid and settings sidebar retain their existing breakpoints. */
 +@media (max-width: 760px), (max-height: 500px) {
-+  .moon-lunar-lab .moon-home::before {
++  .moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-home::before {
 +    opacity: .65;
 +  }
 +
-+  .moon-lunar-lab .moon-home-clock {
++  .moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-home-clock {
 +    font-size: clamp(1.8em, 6vh, 3.2em);
 +  }
 +}
 +
 +@media (max-width: 520px) {
-+  .moon-lunar-lab .moon-settings-page-intro {
++  .moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-settings-page-intro {
 +    display: block;
 +  }
 +
-+  .moon-lunar-lab .moon-settings-page-intro p {
++  .moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-settings-page-intro p {
 +    margin-block: var(--moon-space-2);
 +  }
 +
-+  .moon-lunar-lab .moon-settings-page-intro .moon-scope-badge {
++  .moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-settings-page-intro .moon-scope-badge {
 +    display: inline-block;
 +    max-inline-size: 100%;
 +  }
 +}
 +
 +@media (prefers-reduced-motion: reduce) {
-+  .moon-lunar-lab :is(.moon-tab, .moon-shortcut-mark, .moon-home-search, .moon-settings-nav) {
++  .moon-lunar-lab:where(:not([data-lab-mode="classic"])) :is(.moon-tab, .moon-shortcut-mark, .moon-home-search, .moon-settings-nav) {
 +    transition: none;
 +  }
 +}
 +
 +@media (forced-colors: active) {
-+  .moon-lunar-lab .moon-home::before {
++  .moon-lunar-lab:where(:not([data-lab-mode="classic"])) .moon-home::before {
 +    display: none;
 +  }
 +
-+  .moon-lunar-lab :is(.moon-tab.is-active, .moon-settings-nav.is-active, .moon-workspace-chip.is-active, .moon-rail-button.is-active) {
++  .moon-lunar-lab:where(:not([data-lab-mode="classic"])) :is(.moon-tab.is-active, .moon-settings-nav.is-active, .moon-workspace-chip.is-active, .moon-rail-button.is-active) {
 +    outline: 1px solid Highlight;
 +    outline-offset: -1px;
 +  }
 +
-+  .moon-lunar-lab :is(button, a, select, input, textarea, [tabindex]):focus-visible {
++  .moon-lunar-lab:where(:not([data-lab-mode="classic"])) :is(button, a, select, input, textarea, [tabindex]):focus-visible {
 +    outline-color: Highlight;
++  }
++}
++
++
++/* Minimal paints the chrome inside its existing layout tracks. */
++.moon-lunar-lab[data-lab-mode="minimal"] [data-lab-hidden="true"] { display: none; }
++.moon-lab-toolbar-slot { display: contents; }
++.moon-lunar-lab[data-lab-mode="minimal"] .moon-home[data-preset="minimal"]:not(.is-home-editing) .moon-home-grid {
++  display: contents;
++}
++.moon-lunar-lab[data-lab-mode="minimal"] .moon-home[data-preset="minimal"]:not(.is-home-editing) .moon-home-widget { position: relative; z-index: 3; flex: 0 0 auto; }
++.moon-lunar-lab[data-lab-mode="minimal"] .moon-home[data-preset="minimal"]:not(.is-home-editing) [data-widget="shortcuts"] { order: 2; margin-top: 24px; }
++.moon-lunar-lab[data-lab-mode="minimal"] .moon-home[data-preset="minimal"]:not(.is-home-editing) > .moon-lab-composer { order: 1; }
++.moon-lunar-lab[data-lab-mode="minimal"] .moon-home[data-preset="minimal"]:not(.is-home-editing) [data-widget="clock"],
++.moon-lunar-lab[data-lab-mode="minimal"] .moon-home[data-preset="minimal"]:not(.is-home-editing) [data-widget="date"] { display: none; }
++.moon-lunar-lab[data-lab-mode="minimal"] .moon-home:not(.is-home-editing) > .moon-lab-composer { margin-top: 24px; position: relative; z-index: 3; }
++.moon-lunar-lab .moon-lab-composer textarea { min-block-size: 80px; resize: vertical; font-family: inherit; }
++.moon-lunar-lab .moon-lab-composer-body { font-family: var(--moon-font-family, system-ui), system-ui, sans-serif; font-size: var(--moon-font-body); }
++.moon-lunar-lab .moon-lab-composer-actions { flex-wrap: wrap; }
++.moon-lunar-lab .moon-lab-rail-services { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--moon-border); }
++.moon-lunar-lab .moon-lab-toolbar-actions .moon-rail-button { flex: 0 0 auto; }
++@media (max-width: 800px) {
++  .moon-lunar-lab .moon-lab-toolbar-actions { gap: 0; }
++  .moon-lunar-lab .moon-lab-toolbar-actions .moon-rail-button { width: 28px; height: 30px; min-width: 28px; }
++}
++.moon-lunar-lab .moon-lab-panel[hidden] { display: none; }
++.moon-lunar-lab[data-lab-mode="minimal"] {
++  --lunar-chrome-gutter: var(--moon-space-2);
++  --lunar-chrome-radius: calc(var(--moon-radius) + var(--moon-space-2));
++}
++
++:where(html:not([data-moon-sidebar="floating"])) .moon-lunar-lab[data-lab-mode="minimal"] .moon-rail {
++  background: color-mix(in srgb, var(--moon-region-sidebar) calc(var(--moon-sidebar-opacity) * 100%), transparent);
++  border-color: transparent;
++  border-radius: var(--lunar-chrome-radius);
++  box-shadow: inset 0 0 0 var(--moon-border-width) var(--lunar-line);
++  justify-self: center;
++  margin-block: var(--lunar-chrome-gutter);
++  width: calc(var(--moon-sidebar-width) - var(--moon-space-2));
++}
++
++.moon-lunar-lab[data-lab-mode="minimal"] .moon-toolbar-v2 {
++  border-color: transparent;
++  border-radius: var(--lunar-chrome-radius);
++  box-shadow: inset 0 0 0 var(--moon-border-width) var(--lunar-line);
++}
++
++:where(html:not([data-moon-tabs="left"], [data-moon-tabs="right"], [data-zen="true"])) .moon-lunar-lab[data-lab-mode="minimal"] .moon-toolbar-v2 {
++  margin-inline: var(--lunar-chrome-gutter);
++}
++
++.moon-lunar-lab[data-lab-mode="minimal"] .moon-toolbar-v2 :is(.moon-nav-button, .moon-icon-button):not(:hover, :focus-visible),
++.moon-lunar-lab[data-lab-mode="minimal"] .moon-workspace-chip:not(.is-active, :hover, :focus-visible) {
++  color: var(--moon-text-muted);
++}
++
++.moon-lunar-lab[data-lab-mode="minimal"] .moon-workspaces {
++  background-color: transparent;
++  border-color: transparent;
++}
++
++.moon-lunar-lab[data-lab-mode="minimal"] .moon-workspaces-label {
++  display: none;
++}
++
++.moon-lunar-lab[data-lab-mode="minimal"] .moon-workspace-chip.is-active {
++  border-radius: var(--moon-radius-pill);
++}
++
++.moon-lunar-lab[data-lab-mode="minimal"] .moon-address {
++  border-radius: var(--moon-radius-pill);
++}
++
++@media (max-height: 600px) {
++  .moon-lunar-lab[data-lab-mode="minimal"] .moon-rail {
++    overflow-y: auto;
++    scrollbar-width: thin;
++  }
++
++  .moon-lunar-lab[data-lab-mode="minimal"] .moon-rail > button {
++    flex-shrink: 0;
++  }
++}
++
++/* The laboratory controls also provide the return path from Classic. */
++.moon-lunar-lab .moon-lab-toolbar-actions {
++  align-items: center;
++  display: flex;
++  flex: 0 0 auto;
++  gap: var(--moon-space-1);
++}
++
++.moon-lunar-lab .moon-lab-panel {
++  --lunar-panel-line: color-mix(in srgb, var(--moon-text) 18%, transparent);
++  --lunar-panel-tint: color-mix(in srgb, var(--moon-user-accent) 13%, var(--moon-surface));
++  background: var(--moon-surface);
++  border: var(--moon-border-width) solid var(--lunar-panel-line);
++  border-radius: calc(var(--moon-radius) + var(--moon-space-3));
++  box-shadow: var(--moon-shadow-high);
++  color: var(--moon-text);
++  display: flex;
++  flex-direction: column;
++  inline-size: min(22.5rem, calc(100vw - 2rem));
++  inset-block: min(100px, 18vh) var(--moon-space-4);
++  inset-inline-end: var(--moon-space-4);
++  min-block-size: 0;
++  overflow: hidden;
++  position: fixed;
++  z-index: 80;
++}
++
++.moon-lunar-lab .moon-lab-panel-header,
++.moon-lunar-lab .moon-lab-panel > header,
++.moon-lunar-lab .moon-lab-composer-header {
++  align-items: center;
++  display: flex;
++  gap: var(--moon-space-3);
++  justify-content: space-between;
++}
++
++.moon-lunar-lab .moon-lab-panel-header,
++.moon-lunar-lab .moon-lab-panel > header {
++  border-block-end: var(--moon-border-width) solid var(--lunar-panel-line);
++  padding: var(--moon-space-3) var(--moon-space-4);
++}
++
++.moon-lunar-lab .moon-lab-panel h2 {
++  font-size: var(--moon-font-title-md);
++  font-weight: 620;
++  letter-spacing: -.035em;
++  overflow-wrap: anywhere;
++}
++
++.moon-lunar-lab .moon-lab-panel-body {
++  display: flex;
++  flex: 1 1 auto;
++  flex-direction: column;
++  gap: var(--moon-space-4);
++  min-block-size: 0;
++  overflow: auto;
++  overscroll-behavior: contain;
++  padding: var(--moon-space-4);
++  scrollbar-width: thin;
++}
++
++.moon-lunar-lab .moon-lab-quick-row {
++  align-items: center;
++  display: flex;
++  flex-wrap: wrap;
++  gap: var(--moon-space-2);
++  justify-content: space-between;
++}
++
++.moon-lunar-lab :is(select.moon-lab-mode-switch, .moon-lab-mode-switch select) {
++  background: var(--moon-bg);
++  border: var(--moon-border-width) solid var(--lunar-panel-line, var(--moon-border));
++  border-radius: var(--moon-radius);
++  color: var(--moon-text);
++  min-height: var(--moon-control-height);
++  padding-inline: var(--moon-space-2);
++}
++
++.moon-lunar-lab .moon-lab-service-grid {
++  display: grid;
++  gap: var(--moon-space-2);
++  grid-template-columns: repeat(auto-fit, minmax(min(8.1rem, 100%), 1fr));
++}
++
++.moon-lunar-lab .moon-lab-service {
++  align-items: center;
++  background: var(--moon-surface-raised);
++  border: var(--moon-border-width) solid var(--lunar-panel-line, var(--moon-border));
++  border-radius: var(--moon-radius);
++  color: var(--moon-text);
++  display: flex;
++  gap: var(--moon-space-2);
++  min-block-size: var(--moon-control-height);
++  min-inline-size: 0;
++  overflow-wrap: anywhere;
++  padding: var(--moon-space-2) var(--moon-space-3);
++  text-align: start;
++}
++
++.moon-lunar-lab :is(.moon-lab-service, .moon-lab-rail-action, .moon-lab-rail-services):is(:hover, [aria-expanded="true"], [aria-pressed="true"]):not(:disabled) {
++  background: var(--lunar-panel-tint, var(--lunar-selection, var(--moon-user-accent-soft)));
++  color: var(--moon-text);
++}
++
++.moon-lunar-lab .moon-lab-composer {
++  background: color-mix(in srgb, var(--moon-bg) 76%, var(--moon-surface));
++  border: var(--moon-border-width) solid var(--lunar-panel-line, var(--moon-border));
++  border-radius: calc(var(--moon-radius) + var(--moon-space-1));
++  display: grid;
++  gap: var(--moon-space-3);
++  min-inline-size: 0;
++  padding: var(--moon-space-3);
++}
++
++.moon-lunar-lab .moon-lab-composer-body,
++.moon-lunar-lab .moon-lab-composer-sections {
++  display: grid;
++  gap: var(--moon-space-2);
++  min-inline-size: 0;
++}
++
++.moon-lunar-lab .moon-lab-composer textarea {
++  background: var(--moon-surface);
++  border: var(--moon-border-width) solid var(--lunar-panel-line, var(--moon-border));
++  border-radius: var(--moon-radius);
++  color: var(--moon-text);
++  line-height: var(--moon-line-height);
++  min-block-size: 9rem;
++  padding: var(--moon-space-3);
++  resize: vertical;
++  user-select: text;
++  width: 100%;
++}
++
++.moon-lunar-lab .moon-lab-composer textarea::placeholder {
++  color: var(--moon-text-muted);
++}
++
++.moon-lunar-lab .moon-lab-composer-actions {
++  display: flex;
++  flex-wrap: wrap;
++  gap: var(--moon-space-2);
++  justify-content: flex-end;
++}
++
++.moon-lunar-lab .moon-lab-composer-actions > button {
++  margin: 0;
++  width: auto;
++}
++
++.moon-lunar-lab .moon-lab-notice {
++  border-inline-start: 2px solid var(--moon-user-accent);
++  color: var(--moon-text-muted);
++  font-size: var(--moon-font-ui);
++  overflow-wrap: anywhere;
++  padding-inline-start: var(--moon-space-2);
++}
++
++.moon-lunar-lab .moon-lab-notice:empty {
++  display: none;
++}
++
++.moon-lunar-lab .moon-lab-panel :is(button, select, textarea):focus-visible {
++  outline: 2px solid var(--moon-text);
++  outline-offset: 2px;
++}
++
++@media (max-width: 520px) {
++  .moon-lunar-lab .moon-lab-panel {
++    inline-size: calc(100vw - 2 * var(--moon-space-2));
++    inset-inline-end: var(--moon-space-2);
++  }
++}
++
++@media (forced-colors: active) {
++  .moon-lunar-lab .moon-lab-panel :is(button, select, textarea):focus-visible {
++    outline-color: Highlight;
++  }
++}
++
++
++.moon-lunar-lab :is(.moon-lab-rail-action, .moon-lab-rail-services) {
++  flex-shrink: 0;
++}
++
++.moon-lunar-lab .moon-lab-rail-services {
++  display: flex;
++  flex-direction: column;
++  gap: var(--moon-space-1);
++}
++
++.moon-lunar-lab .moon-lab-rail-services:empty {
++  display: none;
++}
++
++.moon-lunar-lab .moon-lab-panel {
++  z-index: 115;
++}
++
++.moon-lunar-lab .moon-lab-panel-body > h3 {
++  font-size: var(--moon-font-body);
++  font-weight: 620;
++}
++
++.moon-lunar-lab .moon-lab-panel-body > form {
++  display: grid;
++  gap: var(--moon-space-2);
++  grid-template-columns: minmax(0, 1fr) auto;
++}
++
++.moon-lunar-lab .moon-lab-panel-body input[type="url"] {
++  background: var(--moon-bg);
++  border: var(--moon-border-width) solid var(--lunar-panel-line);
++  border-radius: var(--moon-radius);
++  color: var(--moon-text);
++  min-inline-size: 0;
++  padding-inline: var(--moon-space-2);
++}
++
++.moon-lunar-lab .moon-lab-panel-body input[type="checkbox"] {
++  accent-color: var(--moon-user-accent);
++  block-size: 1.15rem;
++  inline-size: 1.15rem;
++}
++
++.moon-lunar-lab .moon-lab-panel-body form .moon-secondary-button {
++  margin: 0;
++  width: auto;
++}
++
++.moon-lunar-lab .moon-lab-panel-body form .moon-lab-notice {
++  grid-column: 1 / -1;
++}
++
++.moon-lunar-lab .moon-lab-settings-entry {
++  margin-block: var(--moon-space-3) 0;
++}
++
++.moon-lunar-lab .moon-lab-composer {
++  display: none;
++}
++
++.moon-lunar-lab[data-lab-mode="minimal"] .moon-home:not(.is-home-editing):has(> .moon-lab-composer) {
++  align-items: center;
++  flex-direction: column;
++  justify-content: safe center;
++  padding-block: var(--moon-space-6);
++}
++
++:where(html[data-moon-home-horizontal="start"]) .moon-lunar-lab[data-lab-mode="minimal"] .moon-home:not(.is-home-editing):has(> .moon-lab-composer) {
++  align-items: flex-start;
++}
++
++:where(html[data-moon-home-horizontal="end"]) .moon-lunar-lab[data-lab-mode="minimal"] .moon-home:not(.is-home-editing):has(> .moon-lab-composer) {
++  align-items: flex-end;
++}
++
++:where(html[data-moon-home-vertical="start"]) .moon-lunar-lab[data-lab-mode="minimal"] .moon-home:not(.is-home-editing):has(> .moon-lab-composer) {
++  justify-content: flex-start;
++}
++
++:where(html[data-moon-home-vertical="end"]) .moon-lunar-lab[data-lab-mode="minimal"] .moon-home:not(.is-home-editing):has(> .moon-lab-composer) {
++  justify-content: safe end;
++}
++
++.moon-lunar-lab[data-lab-mode="minimal"] .moon-home:not(.is-home-editing):has(> .moon-lab-composer) .moon-home-grid {
++  flex: 0 0 auto;
++  padding-block: var(--moon-space-4);
++}
++
++.moon-lunar-lab[data-lab-mode="minimal"] .moon-home[data-preset="minimal"]:not(.is-home-editing):has(> .moon-lab-composer) .moon-home-search {
++  display: none;
++}
++
++.moon-lunar-lab[data-lab-mode="minimal"] .moon-home:not(.is-home-editing) > .moon-lab-composer {
++  display: grid;
++  flex: 0 0 auto;
++  inline-size: min(42rem, calc(100% - 2 * var(--moon-home-padding)));
++  margin: var(--moon-space-2) var(--moon-home-padding) var(--moon-space-3);
++  position: relative;
++  z-index: 3;
++}
++
++.moon-lunar-lab .moon-lab-composer-header {
++  color: var(--moon-text);
++  font-size: var(--moon-font-body);
++  font-weight: 630;
++  letter-spacing: -.01em;
++}
++
++.moon-lunar-lab .moon-lab-composer-actions .moon-lab-notice {
++  align-self: center;
++  border: 0;
++  font-size: var(--moon-font-caption);
++  margin-inline-end: auto;
++  padding: 0;
++}
++
++.moon-lunar-lab .moon-lab-composer :is(button, textarea):focus-visible {
++  outline: 2px solid var(--moon-text);
++  outline-offset: 2px;
++}
++
++@media (max-width: 620px) {
++  .moon-lunar-lab .moon-lab-toolbar-actions {
++    gap: 0;
++  }
++
++  .moon-lunar-lab .moon-lab-toolbar-actions .moon-lab-rail-action {
++    min-inline-size: var(--moon-control-height);
++    width: var(--moon-control-height);
++  }
++
++  .moon-lunar-lab .moon-lab-composer-actions .moon-lab-notice {
++    flex-basis: 100%;
 +  }
 +}
 
