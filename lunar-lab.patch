@@ -9,6 +9,20 @@ index 226abe4..b0e9fea 100644
 +lab-profile/
 +lab-evidence/
 +release-lab/
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 6b70dc7..ec17ea9 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -2,6 +2,9 @@
+ 
+ ## 0.6.0-alpha.8 — em desenvolvimento; não publicada
+ 
++- Runtime de desenvolvimento fixado em Electron 45.5.0 (Chromium 156.0.8078.109); pacote e atualização ainda exigem homologação assinada.
++- A consulta de atualizações descarta a oferta anterior enquanto verifica novamente e após falha de rede, impedindo download com estado obsoleto.
++- A biblioteca de wallpapers rejeita imagens indecodificáveis ou acima de 16 megapixels/8192 px por lado antes de gravá-las no perfil; miniaturas limitam ambas as dimensões a 320 px.
+ - Ensaio assinado de release agora pode rodar sem publicação; Windows verifica instalador, portátil e executável interno. Feed `signed-alpha` separa a atualização verificada da `alpha.8` do feed legado; a passagem da `alpha.7` exige instalação manual uma vez.
+ - O botão de atualizações agora fica visível na barra de abas, mantém um indicador quando há versão nova e permite verificar novamente após falha de rede; o painel sempre oferece a página oficial de lançamentos, inclusive em janelas anônimas por ação manual.
+ - Opções de isolamento, sandbox, segurança web e conteúdo inseguro centralizadas em todas as janelas, views e popups.
 diff --git a/apps/desktop/electron/main/main.ts b/apps/desktop/electron/main/main.ts
 index 0593013..ad32ced 100644
 --- a/apps/desktop/electron/main/main.ts
@@ -33,12 +47,74 @@ index 0593013..ad32ced 100644
    const updates = new UpdateChecker(app.getVersion());
    ipc.register("updates:check", event => { updateWindow(event); return offlineTest ? null : updates.check(); });
    const releaseSecurityPath = join(app.getAppPath(), "dist/types/security");
+diff --git a/apps/desktop/electron/services/update-checker.ts b/apps/desktop/electron/services/update-checker.ts
+index 3f0f5d5..0e743bf 100644
+--- a/apps/desktop/electron/services/update-checker.ts
++++ b/apps/desktop/electron/services/update-checker.ts
+@@ -36,7 +36,8 @@ export class UpdateChecker {
+   constructor(readonly current: string) {}
+   check(): Promise<AvailableUpdate | null> {
+     if (this.#inflight) return this.#inflight;
+-    this.#inflight = this.#fetch().finally(() => { this.#inflight = undefined; });
++    this.available = null;
++    this.#inflight = this.#fetch().catch(error => { this.available = null; throw error; }).finally(() => { this.#inflight = undefined; });
+     return this.#inflight;
+   }
+   async #fetch(): Promise<AvailableUpdate | null> {
+diff --git a/apps/desktop/electron/services/wallpaper-library-service.ts b/apps/desktop/electron/services/wallpaper-library-service.ts
+index 5fb641e..7c8ddc1 100644
+--- a/apps/desktop/electron/services/wallpaper-library-service.ts
++++ b/apps/desktop/electron/services/wallpaper-library-service.ts
+@@ -85,6 +85,11 @@ export class WallpaperLibraryService {
+     const buffer = await readFile(path);
+     const mimeType = imageMime(buffer);
+     if (!mimeType) throw new Error("O conteúdo do arquivo não corresponde a PNG, JPEG, WebP ou GIF.");
++    const decoded = nativeImage.createFromBuffer(buffer);
++    const { width, height } = decoded.getSize();
++    if (decoded.isEmpty() || !width || !height || width > 8_192 || height > 8_192 || width * height > 16_777_216) {
++      throw new Error("O wallpaper não pôde ser decodificado ou excede 16 megapixels ou 8192 px por lado.");
++    }
+     const hash = createHash("sha256").update(buffer).digest("hex");
+     const records = await this.storage.listWallpapers();
+     const duplicate = records.filter(isManaged).find(record => record.hash === hash && record.id !== replacing?.id);
+@@ -97,7 +102,7 @@ export class WallpaperLibraryService {
+       name: replacing?.name ?? (basename(path, extname(path)).slice(0, 120) || "Wallpaper"),
+       source: data,
+       type: "image",
+-      thumbnailData: thumbnailData(buffer, mimeType, data),
++      thumbnailData: thumbnailData(decoded),
+       mimeType,
+       bytes: buffer.byteLength,
+       hash,
+@@ -149,14 +154,14 @@ function imageMime(buffer: Buffer): WallpaperLibrarySummary["mimeType"] | undefi
+   return undefined;
+ }
+ 
+-function thumbnailData(buffer: Buffer, mimeType: WallpaperLibrarySummary["mimeType"], fallback: string): string {
+-  try {
+-    const image = nativeImage.createFromBuffer(buffer);
+-    if (image.isEmpty()) return fallback;
+-    return image.resize({ width: 320, quality: "good" }).toDataURL();
+-  } catch {
+-    return mimeType === "image/gif" || mimeType === "image/webp" ? fallback : fallback;
+-  }
++function thumbnailData(image: Electron.NativeImage): string {
++  const { width, height } = image.getSize();
++  const scale = Math.min(1, 320 / Math.max(width, height));
++  return image.resize({
++    width: Math.max(1, Math.round(width * scale)),
++    height: Math.max(1, Math.round(height * scale)),
++    quality: "good",
++  }).toDataURL();
+ }
+ 
+ function dataBuffer(data: string, mimeType: string): Buffer {
 diff --git a/docs/LUNAR-LAB-HANDOFF.md b/docs/LUNAR-LAB-HANDOFF.md
 new file mode 100644
-index 0000000..e708965
+index 0000000..423431d
 --- /dev/null
 +++ b/docs/LUNAR-LAB-HANDOFF.md
-@@ -0,0 +1,11 @@
+@@ -0,0 +1,13 @@
 +# Moon UI Lab — 2026-11-30
 +
 +Base: eda483d4afc93b1905a338d4e4597e04c3f5d215. Independent experimental interface; no Opera assets or implementation were imported.
@@ -50,6 +126,8 @@ index 0000000..e708965
 +UI changes: original static lunar horizon, token-aware tab/toolbar treatment, streamlined settings sections. Existing customization schemas and Zen/vertical layout controls remain. New agent features are not enabled. Full redesign, accessibility review and packaged installation/uninstallation remain future validation steps.
 +
 +Production checkout was not modified. Evidence: lab-evidence/home.png and settings.png (excluded from git). Profiles and generated output excluded from git.
++
++Final local suite: 347 tests passed in 72 files. GitHub test build: https://github.com/heitgh/Moon-tests-1/actions/runs/46358515181 (status must be checked). Local executable copy: Desktop/navegadores/moon/Moon-UI-Lab/Moon UI Lab.exe. Launch of the packaged executable was rejected by automatic command review; no alternative launch attempted. Local installer and portable are NotSigned. SHA256 setup: CB53CF7D344BBEB66B341CFE3EE9EC76EACD8226B8039469A4EF4BB44014F865; portable: 7DEDDED6EA0260A7B2A3B7DE71FDF8E4A47DB160C6A8F615BE0AE6387D9FEE47.
 diff --git a/docs/lunar-lab-design.md b/docs/lunar-lab-design.md
 new file mode 100644
 index 0000000..e29a7ee
@@ -99,6 +177,47 @@ index 0000000..e29a7ee
 +- Configurações em overlay e página interna, com interface estreita e ampliação de texto.
 +- Preferência de movimento reduzido e alto contraste. O arco permanece estático e sai de cena no modo de cores forçadas.
 +- A classe moon-lunar-lab ativa os estilos no contêiner do shell deste clone. Remover a classe pelo inspetor desativa a camada imediatamente para comparação visual.
+diff --git a/docs/releases/next-update-readiness-2026-11-27.md b/docs/releases/next-update-readiness-2026-11-27.md
+new file mode 100644
+index 0000000..ad802d2
+--- /dev/null
++++ b/docs/releases/next-update-readiness-2026-11-27.md
+@@ -0,0 +1,35 @@
++# Moon Browser — próxima atualização: matriz de aceite
++
++Data da revisão: 2026-11-27. Base: `main` em `56aa12569b146a6704a73f8f05614630faf2e184`; trabalho local na branch `codex/moon-next-update-2026-11-27`. A versão do código é `0.6.0-alpha.8`; a última pré-release pública documentada é `v0.6.0-alpha.7`. Esta matriz não autoriza publicação.
++
++| Requisito | Prioridade | Estado e evidência | Testes independentes exigidos antes de publicar |
++| --- | --- | --- | --- |
++| Instalador Windows e assinatura | P0 | Bloqueado: [ensaio assinado #146](https://github.com/heitgh/Moon-browser/actions/runs/45252762103/job/137966492117) falhou em `Missing CSC_LINK`. Ver `docs/security/release-policy.md`. | Assinatura Authenticode de instalador, portátil e executável interno; instalação limpa e sobre alpha anterior em Windows real. |
++| AppImage Linux e assinatura | P0 | Bloqueado: [ensaio assinado #146](https://github.com/heitgh/Moon-browser/actions/runs/45252762103/job/137966492628) falhou em `Missing LINUX_UPDATE_SIGNING_KEY_B64`. | Verificar assinatura Ed25519 e GPG no artefato; instalar e iniciar em Linux real. |
++| Atualização de versão anterior | P0 | Bloqueado: `alpha.7` usa feed legado; a migração inicial para o feed assinado exige instalador manual. | Migração de perfil descartável em Windows e Linux; atualização nativa posterior a partir de release já assinada. |
++| Dados e recuperação | P0 | Parcial: há backup SQLite pré-instalação, mas ele não inclui partições Chromium e não há rollback transacional. | Fechamento forçado e recuperação; interrupção de upgrade e restauração com perfil descartável. Conferir cookies, abas, notas e preferências separadamente. |
++| Consulta de atualização | P1 | Código verifica ao abrir e a cada seis horas quando habilitado; botão permite consulta manual. O verificador agora invalida candidato anterior durante nova consulta e após falha. | Consulta com release válida; falha de rede após release válida e nova consulta. |
++| Personalização e wallpapers | P1 | Central e testes existentes; importação da biblioteca agora limita dimensões e rejeita arquivos indecodificáveis. Vídeo MP4/WebM não habilitado. Capturas existentes não provam todas as combinações pedidas. | Importação válida e inválida coberta em unidade; persistência após reinício e inspeção visual de cada preset ainda pendentes no app real. |
++| Pesquisa local | P1 | Fluxo experimental de fontes e notas no perfil. Resumo por IA não disponível. | Salvar e retomar uma sessão; falha/cancelamento com preservação do estado anterior. |
++| Compatibilidade com sites e sistemas | P1 | Sondas e testes locais não equivalem a login, DRM, passkeys ou homologação de plataformas. | Fluxo funcional por site em conta autorizada; repetição em versão/sistema suportado com evidência. |
++| Performance | P1 | Medição histórica de uma amostra não serve como comparação controlada antes/depois. | Medir baseline e candidato no mesmo host/workload; repetir em condição alternativa com wallpaper animado e estático. |
++| Publicação e instalação local | P0 | Bloqueado até assinatura, testes de pacote e autenticação de publicação. Nenhuma instalação Moon foi localizada nas pastas usuais deste host nesta revisão. | Validar release, checksums e feed publicados; instalar pelo fluxo oficial com backup do perfil identificado. |
++
++## Decisão de lançamento
++
++**Não publicar a alpha.8 nem anunciar a atualização nativa como validada nesta etapa.** O workflow exige certificado Authenticode, chaves Linux de produção e ensaio assinado na branch `main`. A política também exige testes reais de instalação, upgrade, recuperação e remoção. Sem esses resultados, um build local ou teste de unidade não satisfaz o gate.
++
++## Evidência nova desta rodada
++
++- `npm run typecheck` e `npm run lint` passaram. `npm run test:unit` passou com 309 testes em 70 arquivos; `npm run test:integration` passou com 35 testes. Os dois novos cenários do verificador cobrem falha de rede após oferta válida e indisponibilidade durante consulta pendente. Isso é evidência de código, não de instalação ou atualização real.
++- Após a validação de wallpapers, typecheck e lint passaram novamente; 312 testes unitários passaram em 71 arquivos. Cenários novos cobrem importação válida, rejeição sem gravação de imagem grande ou indecodificável e miniatura de proporção extrema limitada a 320 px. O decodificador foi simulado; falta validar no Electron empacotado com arquivos reais.
++- [PR rascunho #62](https://github.com/heitgh/Moon-browser/pull/62): CodeQL, qualidade Windows/Linux, compatibilidade de sites (fixtures e sondas), e builds Windows/Linux de teste passaram. Os passos de assinatura de produção e publicação foram ignorados nesse PR. Isso não valida artefatos de release nem contas, DRM ou passkeys em sites externos.
++- Node 22.23.5 portátil também tentou compilar `better-sqlite3` e falhou por ausência do toolchain Visual Studio C++. Reinstalação com `--ignore-scripts` restaurou os testes que não usam o módulo nativo.
++- `npm ci` comum falhou: `better-sqlite3` tentou compilar sob Node 26 e não havia Visual Studio com C++ neste Windows. `npm ci --ignore-scripts` permitiu os testes de TypeScript/Vitest, mas não produz módulo nativo nem aplicativo empacotável. O ambiente declarado pelo projeto inclui Node 22 e 24; repetir os gates nativos em runtime suportado e runner configurado.
++- A documentação oficial do [Electron 45.5.0](https://releases.electronjs.org/release/v45.5.0) registra Chromium `156.0.8078.109` e correções de crash, spellcheck, diálogo e contraste. O manifesto e lockfile agora fixam essa versão; reconstrução nativa e regressão do pacote ainda dependem do CI.
++- A [orientação de segurança do Electron](https://www.electronjs.org/docs/latest/tutorial/security) reforça isolamento de contexto, sandbox, validação de IPC e restrição de conteúdo remoto. Nenhuma dessas proteções deve ser removida para compatibilidade.
++- Não foi confirmada uma instalação Moon em `AppData/Local`, `AppData/Roaming` ou `Program Files` neste host. Isso não prova ausência em outros locais.
++
++## Próximo checkpoint
++
++Executar os testes locais e registrar seus resultados; obter ensaio assinado de produção no CI; homologar instalação e upgrade em Windows/Linux com perfis descartáveis; só então revisar a decisão de publicação. A instalação pessoal deve identificar primeiro o executável e a pasta de dados reais e fazer backup verificável.
 diff --git a/electron-builder.lab.cjs b/electron-builder.lab.cjs
 new file mode 100644
 index 0000000..59829fe
@@ -132,12 +251,51 @@ index 77c37a7..e5acf05 100644
 +app.setName("Moon UI Lab");
 +app.setPath("userData", join(app.getPath("appData"), "Moon-UI-Lab"));
 +await import("./dist/types/apps/desktop/electron/main/main.js");
+diff --git a/package-lock.json b/package-lock.json
+index 911e8c6..d343e93 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -29,7 +29,7 @@
+         "@typescript-eslint/eslint-plugin": "^8.40.0",
+         "@typescript-eslint/parser": "^8.40.0",
+         "@vitest/coverage-v8": "^5.0.5",
+-        "electron": "^45.4.1",
++        "electron": "45.5.0",
+         "electron-builder": "^26.0.0",
+         "eslint": "^9.0.0",
+         "happy-dom": "^21.0.4",
+@@ -3330,9 +3330,9 @@
+       }
+     },
+     "node_modules/electron": {
+-      "version": "45.4.1",
+-      "resolved": "https://registry.npmjs.org/electron/-/electron-45.4.1.tgz",
+-      "integrity": "sha512-DjsJ/eQhovkjf1vYFFyh5GB8NMx+L5bdYaonvGOlWselg3DQ0fwIF0N/+2hrPsoS4whmmNswh21ym/8dgt1y5Q==",
++      "version": "45.5.0",
++      "resolved": "https://registry.npmjs.org/electron/-/electron-45.5.0.tgz",
++      "integrity": "sha512-rBQ0Czu1Qrtrs6Fygq7Qtfcgkhpt79SylMkaFb1AhtXItdxh0Wq3ERQoPfBYECYf+FxptAiXKCZ7p+H/39CWIA==",
+       "license": "MIT",
+       "dependencies": {
+         "@electron-internal/extract-zip": "^1.0.1",
+diff --git a/package.json b/package.json
+index 9ac504f..deb5c53 100644
+--- a/package.json
++++ b/package.json
+@@ -80,7 +80,7 @@
+     "@typescript-eslint/eslint-plugin": "^8.40.0",
+     "@typescript-eslint/parser": "^8.40.0",
+     "@vitest/coverage-v8": "^5.0.5",
+-    "electron": "^45.4.1",
++    "electron": "45.5.0",
+     "electron-builder": "^26.0.0",
+     "eslint": "^9.0.0",
+     "happy-dom": "^21.0.4",
 diff --git a/scripts/lab-preview.mjs b/scripts/lab-preview.mjs
 new file mode 100644
-index 0000000..e39047a
+index 0000000..70a658c
 --- /dev/null
 +++ b/scripts/lab-preview.mjs
-@@ -0,0 +1,28 @@
+@@ -0,0 +1,27 @@
 +import { _electron as electron } from '@playwright/test';
 +import { mkdir } from 'node:fs/promises';
 +import { resolve } from 'node:path';
@@ -165,7 +323,103 @@ index 0000000..e39047a
 +  await page.screenshot({path:'lab-evidence/settings.png'});
 +  console.log(JSON.stringify({title:await page.title(),url:page.url(),shell:await page.locator('.moon-browser-shell').count()}));
 +} finally { await app.close(); }
+diff --git a/tests/unit/update-checker.test.ts b/tests/unit/update-checker.test.ts
+index ed3dfd6..4b4e72c 100644
+--- a/tests/unit/update-checker.test.ts
++++ b/tests/unit/update-checker.test.ts
+@@ -30,4 +30,24 @@ describe("advisory update checker", () => {
+     await expect(first).rejects.toThrow("offline"); expect(checker.available).toBeNull();
+     expect((await checker.check())?.version).toBe("v1.0.0"); expect(fetcher).toHaveBeenCalledTimes(2);
+   });
++  it("clears a previously offered release when a later check fails", async () => {
++    const fetcher = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify([release("v1.0.0")]))).mockRejectedValueOnce(new Error("offline"));
++    vi.stubGlobal("fetch", fetcher);
++    const checker = new UpdateChecker("0.6.0");
++    expect((await checker.check())?.version).toBe("v1.0.0");
++    await expect(checker.check()).rejects.toThrow("offline");
++    expect(checker.available).toBeNull();
++  });
++  it("keeps the candidate unavailable during a pending refresh", async () => {
++    let finish!: (response: Response) => void;
++    const pending = new Promise<Response>(resolve => { finish = resolve; });
++    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(new Response(JSON.stringify([release("v1.0.0")]))).mockReturnValueOnce(pending));
++    const checker = new UpdateChecker("0.6.0");
++    await checker.check();
++    const refresh = checker.check();
++    expect(checker.available).toBeNull();
++    finish(new Response(JSON.stringify([])));
++    await refresh;
++    expect(checker.available).toBeNull();
++  });
+ });
+diff --git a/tests/unit/wallpaper-library-service.test.ts b/tests/unit/wallpaper-library-service.test.ts
+new file mode 100644
+index 0000000..893659d
+--- /dev/null
++++ b/tests/unit/wallpaper-library-service.test.ts
+@@ -0,0 +1,62 @@
++import { mkdtemp, rm, writeFile } from "node:fs/promises";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { afterEach, describe, expect, it, vi } from "vitest";
 +
++const electron = vi.hoisted(() => ({
++  showOpenDialog: vi.fn(),
++  createFromBuffer: vi.fn(),
++}));
++vi.mock("electron", () => ({
++  dialog: { showOpenDialog: electron.showOpenDialog },
++  nativeImage: { createFromBuffer: electron.createFromBuffer },
++}));
++
++import { WallpaperLibraryService } from "../../apps/desktop/electron/services/wallpaper-library-service.js";
++
++const pngHeader = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
++const directories: string[] = [];
++afterEach(async () => {
++  vi.resetAllMocks();
++  await Promise.all(directories.splice(0).map(directory => rm(directory, { recursive: true, force: true })));
++});
++
++async function importFixture(width: number, height: number, empty = false) {
++  const directory = await mkdtemp(join(tmpdir(), "moon-wallpaper-"));
++  directories.push(directory);
++  const path = join(directory, "sample.png");
++  await writeFile(path, pngHeader);
++  electron.showOpenDialog.mockResolvedValue({ canceled: false, filePaths: [path] });
++  electron.createFromBuffer.mockReturnValue({
++    isEmpty: () => empty,
++    getSize: () => ({ width, height }),
++    resize: vi.fn(() => ({ toDataURL: () => "data:image/png;base64,dGh1bWI=" })),
++  });
++  const storage = { listWallpapers: vi.fn(async () => []), saveWallpaper: vi.fn(async () => undefined) };
++  const service = new WallpaperLibraryService(storage as unknown as ConstructorParameters<typeof WallpaperLibraryService>[0]);
++  return { storage, service };
++}
++
++describe("wallpaper library import", () => {
++  it("stores a decoded image with a small thumbnail", async () => {
++    const { service, storage } = await importFixture(1920, 1080);
++    const item = await service.importFromDialog();
++    expect(item?.thumbnailData).toBe("data:image/png;base64,dGh1bWI=");
++    expect(storage.saveWallpaper).toHaveBeenCalledOnce();
++  });
++
++  it("rejects oversized or undecodable files before writing the profile", async () => {
++    for (const [width, height, empty] of [[8193, 100, false], [1920, 1080, true]] as const) {
++      const { service, storage } = await importFixture(width, height, empty);
++      await expect(service.importFromDialog()).rejects.toThrow(/decodificado|megapixels/);
++      expect(storage.saveWallpaper).not.toHaveBeenCalled();
++    }
++  });
++
++  it("bounds both dimensions of an extreme portrait thumbnail", async () => {
++    const { service } = await importFixture(1, 8192);
++    await service.importFromDialog();
++    const image = electron.createFromBuffer.mock.results[0]?.value;
++    expect(image.resize).toHaveBeenCalledWith({ width: 1, height: 320, quality: "good" });
++  });
++});
 diff --git a/ui/browser-shell.ts b/ui/browser-shell.ts
 index f2473d7..0ae55f8 100644
 --- a/ui/browser-shell.ts
@@ -191,10 +445,10 @@ index 70beb15..e506b8e 100644
  body { background: var(--moon-bg); color: var(--moon-text); font-family: Inter, ui-sans-serif, system-ui, sans-serif; line-height: 1.5; overflow: hidden; }
 diff --git a/ui/styles/lunar-lab.css b/ui/styles/lunar-lab.css
 new file mode 100644
-index 0000000..64572b4
+index 0000000..8d0c32d
 --- /dev/null
 +++ b/ui/styles/lunar-lab.css
-@@ -0,0 +1,326 @@
+@@ -0,0 +1,325 @@
 +/* Lunar Lab is scoped to the experimental shell and its settings overlays. */
 +.moon-lunar-lab {
 +  --lunar-line: color-mix(in srgb, var(--moon-text) 17%, transparent);
@@ -520,5 +774,4 @@ index 0000000..64572b4
 +    outline-color: Highlight;
 +  }
 +}
-+
 

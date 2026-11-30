@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: heitgh/Moon-browser
-          ref: eda483d4afc93b1905a338d4e4597e04c3f5d215
+          ref: 56aa12569b146a6704a73f8f05614630faf2e184
           path: moon
       - uses: actions/setup-node@v4
         with:
