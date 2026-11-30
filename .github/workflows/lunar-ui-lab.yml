@@ -1,0 +1,59 @@
+name: Lunar UI Lab
+on:
+  push:
+    branches: [codex/lunar-ui-lab]
+    paths: [lunar-lab.patch, .github/workflows/lunar-ui-lab.yml]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: delivery
+      - uses: actions/checkout@v4
+        with:
+          repository: heitgh/Moon-browser
+          ref: eda483d4afc93b1905a338d4e4597e04c3f5d215
+          path: moon
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Apply independent laboratory interface
+        working-directory: moon
+        run: git apply --check ../delivery/lunar-lab.patch; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; git apply ../delivery/lunar-lab.patch
+      - name: Install pinned dependencies without lifecycle scripts
+        working-directory: moon
+        run: npm ci --ignore-scripts
+      - name: Fetch Electron runtime
+        working-directory: moon
+        run: node node_modules/electron/install.js
+      - name: Typecheck
+        working-directory: moon
+        run: npm run typecheck
+      - name: Compile
+        working-directory: moon
+        run: npm run compile
+      - name: Unit and integration tests
+        working-directory: moon
+        run: npm run test:unit; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; npm run test:integration
+      - name: Exercise real Electron and SQLite
+        working-directory: moon
+        run: node scripts/lab-preview.mjs
+      - name: Build unsigned experimental packages
+        working-directory: moon
+        run: node node_modules/electron-builder/out/cli/cli.js --config electron-builder.lab.cjs --win nsis portable --publish never
+      - name: Checksums
+        working-directory: moon
+        run: Get-ChildItem release-lab/*.exe | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash)  $(Split-Path $_.Path -Leaf)" } | Set-Content release-lab/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lunar-ui-evidence
+          path: moon/lab-evidence/*.png
+      - name: Publish test prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: moon
+        run: |
+          gh release create lunar-ui-lab-2026-11-30 release-lab/*.exe release-lab/SHA256SUMS.txt --repo heitgh/Moon-tests-1 --target "${{ github.sha }}" --prerelease --title "Moon UI Lab — interface experimental" --notes "Experimento independente de interface. Instalador e portátil Windows sem assinatura Authenticode. Perfil separado do Moon. Navegação web bloqueada nas abas; não constitui isolamento de rede do sistema. Sem novos agentes de IA. Não usar dados pessoais. Home, Studio e SQLite exercitados no Electron; instalação e remoção ainda precisam de homologação manual. Código-base eda483d; alterações em lunar-lab.patch nesta branch."

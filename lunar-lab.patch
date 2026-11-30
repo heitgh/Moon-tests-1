@@ -1,0 +1,524 @@
+diff --git a/.gitignore b/.gitignore
+index 226abe4..b0e9fea 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -16,3 +16,6 @@ database/backups/
+ *.dmg
+ *.exe
+ .DS_Store
++lab-profile/
++lab-evidence/
++release-lab/
+diff --git a/apps/desktop/electron/main/main.ts b/apps/desktop/electron/main/main.ts
+index 0593013..ad32ced 100644
+--- a/apps/desktop/electron/main/main.ts
++++ b/apps/desktop/electron/main/main.ts
+@@ -48,6 +48,10 @@ const windows = new WindowManager();
+ const consent = new NativeConsent();
+ const downloads = new ElectronDownloadManager(windows, consent);
+ const requestPipeline = new SessionRequestPipeline();
++requestPipeline.register({
++  id: "lunar-lab-offline",
++  beforeRequest: details => ({ cancel: /^(https?|wss?|ftp):/i.test(details.url) })
++});
+ const permissions = new Map<string, SitePermissionService>();
+ const privacy = new PrivacyService(requestPipeline);
+ const adblock = new ElectronAdblockService(windows, requestPipeline, privacy);
+@@ -221,7 +225,7 @@ async function createMainWindow(privateMode = false, profileId = defaultProfileI
+ app.whenReady().then(async () => {
+   if (!primaryInstance) return;
+   installLocalDiagnostics(app);
+-  const offlineTest = process.env.NODE_ENV === "test" && process.env.MOON_TEST_OFFLINE === "1";
++  const offlineTest = true; // This laboratory edition never checks remote updates or filter lists.
+   const updates = new UpdateChecker(app.getVersion());
+   ipc.register("updates:check", event => { updateWindow(event); return offlineTest ? null : updates.check(); });
+   const releaseSecurityPath = join(app.getAppPath(), "dist/types/security");
+diff --git a/docs/LUNAR-LAB-HANDOFF.md b/docs/LUNAR-LAB-HANDOFF.md
+new file mode 100644
+index 0000000..e708965
+--- /dev/null
++++ b/docs/LUNAR-LAB-HANDOFF.md
+@@ -0,0 +1,11 @@
++# Moon UI Lab — 2026-11-30
++
++Base: eda483d4afc93b1905a338d4e4597e04c3f5d215. Independent experimental interface; no Opera assets or implementation were imported.
++
++Lab identity, installer appId and user data are separate from Moon Browser. Browser HTTP/WebSocket/FTP requests are cancelled by the lab request policy. Update checks and filter downloads are skipped. This is a local UI evaluation build, not a claim of OS-wide network isolation. Native external URL handlers are still inherited from Moon. Do not use personal accounts or profiles.
++
++Validation: TypeScript compile and noEmit passed; 60 selected unit/integration tests passed. Electron home/settings captures completed; SQLite in-memory SELECT returned 1 using the distributed prebuild. Local native rebuild failed because Visual Studio C++ is absent; packaging therefore retains that tested prebuild. No signature certificate is provisioned: test binaries must be labelled unsigned. No security settings should be weakened to run them.
++
++UI changes: original static lunar horizon, token-aware tab/toolbar treatment, streamlined settings sections. Existing customization schemas and Zen/vertical layout controls remain. New agent features are not enabled. Full redesign, accessibility review and packaged installation/uninstallation remain future validation steps.
++
++Production checkout was not modified. Evidence: lab-evidence/home.png and settings.png (excluded from git). Profiles and generated output excluded from git.
+diff --git a/docs/lunar-lab-design.md b/docs/lunar-lab-design.md
+new file mode 100644
+index 0000000..e29a7ee
+--- /dev/null
++++ b/docs/lunar-lab-design.md
+@@ -0,0 +1,43 @@
++# Lunar Lab
++
++Experimento visual local para o Moon Browser. A Home tem um arco lunar estático, baixo no horizonte, que dá escala ao relógio e às ferramentas que o usuário escolheu colocar ali. Abas e Settings usam superfícies mais planas e deixam as linhas de seleção e de foco conduzirem a atenção.
++
++## Direção
++
++| Referência | Cor | Uso |
++| --- | --- | --- |
++| Basalto | #0b0d12 | Fundo escuro do sistema de temas |
++| Ardósia orbital | #1b1f2a | Referência escura de superfície elevada |
++| Gelo | #f4f5f8 | Texto claro de alta luminância |
++| Alumínio | #e6edf6 | Tonalidade de referência para o arco no modo claro |
++| Íris | #8b72ff | Acento inicial, substituível pelo acento escolhido pelo usuário |
++
++As cores de referência orientam a composição. O CSS usa as cores de região, texto, superfícies e acentos do tema em execução. O relógio usa numerais tabulares na família configurada pelo usuário. A interface mantém essa família e escala nos controles. Settings alinha títulos e grupos à esquerda, com o escopo próximo ao título. O alinhamento da Home segue a configuração de cada workspace.
++
++## Composição
++
++    ┌─────────────────────────────────────────────────────────────┐
++    │ abas e ferramentas                                             │
++    │ áreas de trabalho                                              │
++    ├──┬──────────────────────────────────────────────────────────┤
++    │  │                    hora / data                            │
++    │  │                    campo de busca                         │
++    │  │                      atalhos                              │
++    │  │              arco lunar abaixo da Home                    │
++    └──┴──────────────────────────────────────────────────────────┘
++
++    ┌─────────────────────┬───────────────────────────────────────┐
++    │ busca e categorias  │ localização e escopo                    │
++    │ item selecionado    │ título, descrição e opções              │
++    │                     │ ações de revisão                        │
++    └─────────────────────┴───────────────────────────────────────┘
++
++A revisão da proposta deu destaque a um arco recortado pelo limite inferior da Home. Os grupos do Studio agora se leem como seções com divisórias. Esses dois elementos preservam os layouts existentes e dão papéis visuais distintos à página de início e ao painel de controles.
++
++## Verificação
++
++- Home nos temas claros e escuros, com wallpaper local e com a extensão do wallpaper ao chrome.
++- Abas horizontais e verticais, densidade compacta, foco por teclado e modo Zen.
++- Configurações em overlay e página interna, com interface estreita e ampliação de texto.
++- Preferência de movimento reduzido e alto contraste. O arco permanece estático e sai de cena no modo de cores forçadas.
++- A classe moon-lunar-lab ativa os estilos no contêiner do shell deste clone. Remover a classe pelo inspetor desativa a camada imediatamente para comparação visual.
+diff --git a/electron-builder.lab.cjs b/electron-builder.lab.cjs
+new file mode 100644
+index 0000000..59829fe
+--- /dev/null
++++ b/electron-builder.lab.cjs
+@@ -0,0 +1,14 @@
++module.exports = {
++  extends: "./electron-builder.yml",
++  appId: "com.moon.browser.uilab",
++  productName: "Moon UI Lab",
++  directories: { output: "release-lab" },
++  publish: null,
++  npmRebuild: false,
++  nsis: {
++    shortcutName: "Moon UI Lab",
++    uninstallDisplayName: "Moon UI Lab",
++    artifactName: "Moon-UI-Lab-${version}-Windows-x64-Setup.${ext}"
++  },
++  portable: { artifactName: "Moon-UI-Lab-${version}-Windows-x64-Portable.${ext}" }
++};
+diff --git a/main.js b/main.js
+index 77c37a7..e5acf05 100644
+--- a/main.js
++++ b/main.js
+@@ -1 +1,7 @@
+-import "./dist/types/apps/desktop/electron/main/main.js";
++import { app } from "electron";
++import { join } from "node:path";
++
++// Laboratory build has its own identity and data directory before acquiring locks.
++app.setName("Moon UI Lab");
++app.setPath("userData", join(app.getPath("appData"), "Moon-UI-Lab"));
++await import("./dist/types/apps/desktop/electron/main/main.js");
+diff --git a/scripts/lab-preview.mjs b/scripts/lab-preview.mjs
+new file mode 100644
+index 0000000..e39047a
+--- /dev/null
++++ b/scripts/lab-preview.mjs
+@@ -0,0 +1,28 @@
++import { _electron as electron } from '@playwright/test';
++import { mkdir } from 'node:fs/promises';
++import { resolve } from 'node:path';
++await mkdir('lab-evidence', { recursive: true });
++const app = await electron.launch({args:['.'], env:{...process.env, NODE_ENV:'test', MOON_TEST_OFFLINE:'1', MOON_TEST_PROFILE_DIR:resolve('lab-profile')}});
++try {
++  app.process().stderr.on('data', data => console.error(String(data)));
++  await app.firstWindow();
++  await new Promise(resolve=>setTimeout(resolve,2000));
++  console.log(JSON.stringify(app.windows().map(p=>p.url())));
++  const page = app.windows().find(p=>p.url().endsWith('/index.html')) || app.windows()[0];
++  page.on('pageerror', error=>console.error(error));
++  await page.waitForLoadState('domcontentloaded');
++  await page.getByLabel('Pular configuração inicial').click({timeout:15000}).catch(()=>{});
++  await page.locator('.moon-browser-shell').waitFor({timeout:20000});
++  await page.screenshot({path:'lab-evidence/home.png'});
++  console.log('sqlite', await app.evaluate(async ({app}) => {
++    const {createRequire} = process.getBuiltinModule('module');
++    const require = createRequire(app.getAppPath()+'/package.json');
++    const Database = require('better-sqlite3');
++    const db = new Database(':memory:');
++    try { return db.prepare('select 1 as ok').get(); } finally { db.close(); }
++  }));
++  await page.getByLabel('Configurações', {exact:true}).click();
++  await page.screenshot({path:'lab-evidence/settings.png'});
++  console.log(JSON.stringify({title:await page.title(),url:page.url(),shell:await page.locator('.moon-browser-shell').count()}));
++} finally { await app.close(); }
++
+diff --git a/ui/browser-shell.ts b/ui/browser-shell.ts
+index f2473d7..0ae55f8 100644
+--- a/ui/browser-shell.ts
++++ b/ui/browser-shell.ts
+@@ -177,6 +177,7 @@ class BrowserShell {
+   #resizeObserver: ResizeObserver | undefined;
+ 
+   constructor(readonly container: HTMLElement) {
++    this.container.classList.add("moon-lunar-lab");
+     this.#researchPanel = new ResearchPanel({ bridge: this.#bridge, context: () => ({ workspaceId: this.#workspaceId, private: this.#windowPrivate || this.#windowGuest, tabs: [...this.#tabs.values()] }), saveNote: async (title, markdown, url) => {
+       const saved = await this.#mutateProfileData({ type: "note:save", value: { id: `note-${crypto.randomUUID()}`, kind: "note", title, content: markdown, format: "markdown", pinned: false, favorite: false, tags: ["pesquisa"], workspaceId: this.#workspaceId, ...(url ? { sourceUrl: url } : {}) }, expectedRevision: 0 });
+       if (saved) await this.#reloadProfileData(); return saved;
+diff --git a/ui/styles/globals.css b/ui/styles/globals.css
+index 70beb15..e506b8e 100644
+--- a/ui/styles/globals.css
++++ b/ui/styles/globals.css
+@@ -14,5 +14,6 @@
+ 
+ @import "./window-chrome.css";
+ @import "./adaptive-tabs.css";
++@import "./lunar-lab.css";
+ 
+ body { background: var(--moon-bg); color: var(--moon-text); font-family: Inter, ui-sans-serif, system-ui, sans-serif; line-height: 1.5; overflow: hidden; }
+diff --git a/ui/styles/lunar-lab.css b/ui/styles/lunar-lab.css
+new file mode 100644
+index 0000000..64572b4
+--- /dev/null
++++ b/ui/styles/lunar-lab.css
+@@ -0,0 +1,326 @@
++/* Lunar Lab is scoped to the experimental shell and its settings overlays. */
++.moon-lunar-lab {
++  --lunar-line: color-mix(in srgb, var(--moon-text) 17%, transparent);
++  --lunar-accent-text: color-mix(in srgb, var(--moon-user-accent) 55%, var(--moon-text));
++  --lunar-selection: color-mix(in srgb, var(--moon-user-accent) 13%, var(--moon-surface));
++  --lunar-orbit: color-mix(in srgb, var(--moon-user-accent) 34%, var(--moon-text));
++  --lunar-orbit-shadow: color-mix(in srgb, var(--moon-region-home) 76%, var(--moon-user-accent));
++}
++
++[data-moon-theme="light"] .moon-lunar-lab {
++  --lunar-line: color-mix(in srgb, var(--moon-text) 22%, transparent);
++  --lunar-orbit: color-mix(in srgb, var(--moon-user-accent) 36%, #64758c);
++  --lunar-orbit-shadow: color-mix(in srgb, var(--moon-region-home) 65%, #e6edf6);
++}
++
++/* Keep the existing window geometry and drag regions. */
++.moon-lunar-lab :is(.moon-tabs-bar, .moon-toolbar-v2, .moon-rail, .moon-workspaces) {
++  border-color: var(--lunar-line);
++}
++
++.moon-lunar-lab .moon-tab:not(.is-active) {
++  background: transparent;
++}
++
++.moon-lunar-lab .moon-tab:hover,
++.moon-lunar-lab .moon-tab.is-active {
++  background: var(--lunar-selection);
++  border-color: var(--lunar-line);
++  color: var(--moon-text);
++}
++
++.moon-lunar-lab .moon-tab.is-active::before {
++  background: var(--moon-user-accent);
++}
++
++.moon-lunar-lab .moon-tab-close:hover,
++.moon-lunar-lab .moon-window-control:hover:not(.moon-window-close),
++.moon-lunar-lab .moon-workspace-chip:hover {
++  background: color-mix(in srgb, var(--moon-text) 10%, transparent);
++  color: var(--moon-text);
++}
++
++.moon-lunar-lab :is(.moon-rail-button, .moon-workspace-chip).is-active {
++  background: var(--lunar-selection);
++  box-shadow: inset 0 0 0 var(--moon-border-width) var(--lunar-line);
++  color: var(--lunar-accent-text);
++}
++
++.moon-lunar-lab .moon-workspaces-label {
++  font-weight: 580;
++  letter-spacing: .025em;
++}
++
++.moon-lunar-lab .moon-address {
++  background: color-mix(in srgb, var(--moon-surface) 90%, transparent);
++  border-color: var(--lunar-line);
++  border-radius: var(--moon-radius);
++}
++
++.moon-lunar-lab .moon-address:focus-within {
++  border-color: var(--moon-user-accent);
++  box-shadow: 0 0 0 2px var(--moon-user-accent-soft);
++}
++
++/* A static horizon above the wallpaper and below the interactive grid. */
++.moon-lunar-lab .moon-home::before {
++  background:
++    radial-gradient(ellipse 76% 52% at 50% 112%,
++      color-mix(in srgb, var(--lunar-orbit-shadow) 53%, transparent) 67%,
++      color-mix(in srgb, var(--lunar-orbit) 30%, transparent) 79.65%,
++      color-mix(in srgb, var(--lunar-orbit) 62%, transparent) 80%,
++      color-mix(in srgb, var(--lunar-orbit) 12%, transparent) 80.55%,
++      transparent 86%),
++    radial-gradient(ellipse 76% 57% at 50% 112%,
++      transparent 81%,
++      color-mix(in srgb, var(--lunar-orbit) 20%, transparent) 81.35%,
++      transparent 81.75%);
++  content: "";
++  inset: 0;
++  pointer-events: none;
++  position: absolute;
++  z-index: 2;
++}
++
++.moon-lunar-lab .moon-home-clock {
++  font-size: clamp(2.15em, 6.6vh, 4.35em);
++  font-variant-numeric: lining-nums tabular-nums;
++  font-weight: 350;
++  letter-spacing: -.06em;
++}
++
++.moon-lunar-lab .moon-home-date {
++  color: var(--moon-text);
++  font-size: .86em;
++  font-weight: 530;
++}
++
++.moon-lunar-lab .moon-home[data-preset="minimal"] .moon-home-clock {
++  justify-content: flex-end;
++  padding-inline-end: var(--moon-space-4);
++}
++
++.moon-lunar-lab .moon-home[data-preset="minimal"] .moon-home-date {
++  justify-content: flex-start;
++  padding-inline-start: var(--moon-space-4);
++}
++
++.moon-lunar-lab .moon-home[data-preset="minimal"]:not(.is-home-editing) .moon-home-greeting-widget > .moon-widget-title {
++  display: none;
++}
++
++.moon-lunar-lab .moon-home[data-preset="minimal"]:not(.is-home-editing) .moon-home-search {
++  grid-column: 1 / -1;
++  justify-self: center;
++  width: min(100%, 42rem);
++}
++
++.moon-lunar-lab .moon-home-logo {
++  filter: none;
++}
++
++.moon-lunar-lab .moon-home-search {
++  background: color-mix(in srgb, var(--moon-surface) calc(var(--moon-widget-opacity, var(--moon-card-opacity)) * 100%), transparent);
++  border-color: var(--lunar-line);
++  border-radius: calc(var(--moon-radius) + 2px);
++  box-shadow: 0 calc(12px * var(--moon-elevation)) calc(36px * var(--moon-elevation)) rgb(0 0 0 / calc(.28 * var(--moon-shadow-strength)));
++  max-width: 100%;
++  padding: calc(6px * var(--moon-spacing-scale)) calc(8px * var(--moon-spacing-scale)) calc(6px * var(--moon-spacing-scale)) calc(14px * var(--moon-spacing-scale));
++}
++
++.moon-lunar-lab .moon-home-search:focus-within {
++  border-color: var(--moon-user-accent);
++  box-shadow: 0 0 0 2px var(--moon-user-accent-soft);
++}
++
++.moon-lunar-lab .moon-home-search-input {
++  color: var(--moon-text);
++  font-size: max(var(--moon-font-body), .86em);
++}
++
++.moon-lunar-lab .moon-home-search-input::placeholder,
++.moon-lunar-lab .moon-shortcut {
++  color: var(--moon-text-muted);
++}
++
++.moon-lunar-lab .moon-home-search-button {
++  background: var(--lunar-selection);
++  border: var(--moon-border-width) solid var(--lunar-line);
++  border-radius: max(4px, calc(var(--moon-radius) - 2px));
++  color: var(--moon-text);
++  flex: 0 0 var(--moon-control-height);
++}
++
++.moon-lunar-lab :is(.moon-home-search-button, .moon-shortcut-button):hover {
++  border-color: var(--moon-user-accent);
++  color: var(--lunar-accent-text);
++}
++
++.moon-lunar-lab .moon-shortcut-mark {
++  background: color-mix(in srgb, var(--moon-surface) 92%, transparent);
++  border-color: var(--lunar-line);
++  box-shadow: none;
++  color: var(--moon-text);
++}
++
++.moon-lunar-lab .moon-shortcut-button:hover .moon-shortcut-mark {
++  border-color: var(--moon-user-accent);
++  transform: none;
++}
++
++.moon-lunar-lab .moon-shortcut-label {
++  color: var(--moon-text);
++}
++
++.moon-lunar-lab .moon-widget-title {
++  font-weight: 590;
++  letter-spacing: 0;
++  text-transform: none;
++}
++
++/* Studio uses a continuous reading surface with dividers between groups. */
++.moon-lunar-lab .moon-settings-modal {
++  border-color: var(--lunar-line);
++  box-shadow: 0 calc(23px * var(--moon-elevation)) calc(72px * var(--moon-elevation)) rgb(0 0 0 / calc(.48 * var(--moon-shadow-strength)));
++}
++
++.moon-lunar-lab .moon-settings-sidebar {
++  background: color-mix(in srgb, var(--moon-bg) 74%, var(--moon-surface));
++  border-color: var(--lunar-line);
++}
++
++.moon-lunar-lab .moon-settings-sidebar > h2 {
++  font-size: var(--moon-font-caption);
++  font-weight: 600;
++  letter-spacing: 0;
++  text-transform: none;
++}
++
++.moon-lunar-lab .moon-settings-brand,
++.moon-lunar-lab .moon-settings-nav.is-active,
++.moon-lunar-lab .moon-settings-nav:hover {
++  color: var(--lunar-accent-text);
++}
++
++.moon-lunar-lab .moon-settings-nav.is-active {
++  background: var(--lunar-selection);
++  border-inline-start: 2px solid var(--moon-user-accent);
++  padding-inline-start: calc(var(--moon-space-3) - 2px);
++}
++
++.moon-lunar-lab :is(.moon-settings-topbar, .moon-settings-footer) {
++  border-color: var(--lunar-line);
++}
++
++.moon-lunar-lab .moon-settings-page-intro {
++  align-items: baseline;
++  display: grid;
++  gap: var(--moon-space-2) var(--moon-space-3);
++  grid-template-columns: minmax(0, 1fr) auto;
++  margin-block-end: var(--moon-space-6);
++}
++
++.moon-lunar-lab .moon-settings-page-intro h1 {
++  font-size: clamp(1.5rem, 3vw, 2.125rem);
++  font-weight: 620;
++  letter-spacing: -.04em;
++  overflow-wrap: anywhere;
++}
++
++.moon-lunar-lab .moon-settings-page-intro p {
++  grid-column: 1 / -1;
++  grid-row: 2;
++  margin: 0;
++  max-inline-size: 58ch;
++}
++
++.moon-lunar-lab .moon-settings-page-intro .moon-scope-badge {
++  color: var(--lunar-accent-text);
++  grid-column: 2;
++  grid-row: 1;
++  max-inline-size: 14ch;
++  overflow-wrap: anywhere;
++  position: static;
++}
++
++.moon-lunar-lab .moon-setting-group {
++  border: 0;
++  border-block-start: var(--moon-border-width) solid var(--lunar-line);
++  border-radius: 0;
++  padding: var(--moon-space-5) 0;
++}
++
++.moon-lunar-lab .moon-setting-group-header {
++  gap: var(--moon-space-3);
++}
++
++.moon-lunar-lab .moon-setting-group-header h3 {
++  font-size: max(var(--moon-font-body), .95em);
++  font-weight: 630;
++}
++
++.moon-lunar-lab :is(.moon-settings-search, .moon-settings-input, .moon-customization-modal .moon-select) {
++  background: color-mix(in srgb, var(--moon-bg) 70%, var(--moon-surface));
++  border-color: var(--lunar-line);
++}
++
++.moon-lunar-lab :is(.moon-settings-close, .moon-secondary-button) {
++  color: var(--moon-text);
++}
++
++.moon-lunar-lab :is(.moon-tabs-bar, .moon-toolbar-v2, .moon-rail, .moon-home, .moon-settings-overlay) :is(button, a, select, input, textarea, [tabindex]):focus-visible {
++  outline: 2px solid var(--lunar-accent-text);
++  outline-offset: -2px;
++}
++
++.moon-lunar-lab .moon-home-search-input:focus-visible {
++  outline: 0;
++}
++
++/* The home grid and settings sidebar retain their existing breakpoints. */
++@media (max-width: 760px), (max-height: 500px) {
++  .moon-lunar-lab .moon-home::before {
++    opacity: .65;
++  }
++
++  .moon-lunar-lab .moon-home-clock {
++    font-size: clamp(1.8em, 6vh, 3.2em);
++  }
++}
++
++@media (max-width: 520px) {
++  .moon-lunar-lab .moon-settings-page-intro {
++    display: block;
++  }
++
++  .moon-lunar-lab .moon-settings-page-intro p {
++    margin-block: var(--moon-space-2);
++  }
++
++  .moon-lunar-lab .moon-settings-page-intro .moon-scope-badge {
++    display: inline-block;
++    max-inline-size: 100%;
++  }
++}
++
++@media (prefers-reduced-motion: reduce) {
++  .moon-lunar-lab :is(.moon-tab, .moon-shortcut-mark, .moon-home-search, .moon-settings-nav) {
++    transition: none;
++  }
++}
++
++@media (forced-colors: active) {
++  .moon-lunar-lab .moon-home::before {
++    display: none;
++  }
++
++  .moon-lunar-lab :is(.moon-tab.is-active, .moon-settings-nav.is-active, .moon-workspace-chip.is-active, .moon-rail-button.is-active) {
++    outline: 1px solid Highlight;
++    outline-offset: -1px;
++  }
++
++  .moon-lunar-lab :is(button, a, select, input, textarea, [tabindex]):focus-visible {
++    outline-color: Highlight;
++  }
++}
++
+
