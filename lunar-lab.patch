@@ -468,10 +468,10 @@ index 5fb641e..7c8ddc1 100644
  function dataBuffer(data: string, mimeType: string): Buffer {
 diff --git a/docs/LUNAR-LAB-HANDOFF.md b/docs/LUNAR-LAB-HANDOFF.md
 new file mode 100644
-index 0000000..cd476c8
+index 0000000..b9425bf
 --- /dev/null
 +++ b/docs/LUNAR-LAB-HANDOFF.md
-@@ -0,0 +1,25 @@
+@@ -0,0 +1,30 @@
 +# Moon UI Lab — 2026-11-30
 +
 +Base: eda483d4afc93b1905a338d4e4597e04c3f5d215. Independent experimental interface; no Opera assets or implementation were imported.
@@ -497,6 +497,11 @@ index 0000000..cd476c8
 +Version 0.6.0-alpha.8.lab.3. Presets minimal/classic/focus/gamer/custom backed by CustomizationStore limited density+tab position; persisted lazy v2/v3 migration, selective undo preserves later edits and other theme data. New ui/lab/lab-presets.ts and unit tests. 355/355 tests in74files; typecheck and scoped ESLint passed. Worker Electron tests passed5presets, Focusleft reload, Classic undo, CtrlK, SQLite. Viewport light/narrow/package install validation still pending. Persona exercise generated locally from scripts/simulate-ui-cohort.mjs: 100distinct IDs,3months each,103files under docs/simulation-100. Pure deterministic synthetic data, not real users/retention; literal offline A blocks default web use, hypothetical online B retains unavailable/unknown features. Luna checked counts/method consistency; main checked dashboard Edge headless filter P043. Generated docs ignored in Git; CI generates same package report ZIP. Publication source commit576c8112f8b95a6dc8c336e4b17ec27e4d2085e6, run https://github.com/heitgh/Moon-tests-1/actions/runs/46367178551 ; target release lunar-ui-lab-2026-11-30-r3. Do not infer real satisfaction or market rates from23/43/11/23 rule counts. No production changes.
 +
 +Lab3 COMPLETE: CI46367178551 concluded SUCCESS; release https://github.com/heitgh/Moon-tests-1/releases/tag/lunar-ui-lab-2026-11-30-r3 verified with Setup/Portable/103-file synthetic-report ZIP/SHA256SUMS. Public ZIP downloaded and100persona entries plus HTML verified. Current task completed; further improvement should follow actual user feedback or real consented testing, never treat synthetic scripts as observed retention.
++
++## Lab4 checkpoint — 2026-11-30
++Version0.6.0-alpha.8.lab.4. UI discoverability +five preview cards, modal inert/focus, offline explanations, toggle future-controls. Real viewport PNG capture service/IPC; bounds and fresh authorization after save dialog. Developer fixture-only exact loopback policy (packaged build stays offline). Test profile userData placement corrected;7E2E passed (recovery3/shutdown3/sitecompat1) including30close cycles, abrupt restart, controlledcookies/popup/crashrecovery. 377unit/integration passed; typecheck/lint.45idle samples5presets; light800 at100%/200%, reducedmotion, nativePNG screenshots checked. Defensive permission lifecycle and requiredcookie response rules fixed with regression tests; isolated iframe removal not covered. Build dep minimatch override11.0.1 +TSeslint8.74; npmauditcomplete0advisories afterpatch. CurrentCI https://github.com/heitgh/Moon-tests-1/actions/runs/46374116799 ; commit6ca3a14da4f51420fd97286706eedde3043798d1. Requires audit/type/unit/UI/quality/E2E/fuses/disposableinstallercheck before publish. No local packaged launch attempt (prior automaticreview denial preserved). Target release lunar-ui-lab-2026-11-30-r4 . Still no AI/sync/MCP/extensions, no publisher cert/real-serviceaccounts/manual screenreader/longitudinalhuman data.
++
++Lab4 COMPLETE: all job steps including audit/unit/UI/7E2E/fuses/install-removal/publication concluded success; release https://github.com/heitgh/Moon-tests-1/releases/tag/lunar-ui-lab-2026-11-30-r4 verified assets uploaded. EvidenceZIP downloaded17entries; installer-check confirms installerExit0,archivepresent,uninstallExit0,executableRemovedtrue,signatureNotSigned. SHA256evidenceZIP0FD7B81384D47FC283182AF057966B77159D22CF2DABB27C9AB9A52E0943944C. Limits documented UI-LAB-R4.md: stilloffline, noIA/sync/MCP/extensions,publishercertificate absent, externalservices/manualassistivetech/prolongedloads unvalidated. Production unchanged.
 diff --git a/docs/UI-LAB-R2.md b/docs/UI-LAB-R2.md
 new file mode 100644
 index 0000000..fba9e5a
@@ -601,6 +606,32 @@ index 0000000..8f29f44
 +## Dependências de build
 +A auditoria completa inicialmente encontrou11alertas moderados propagados por minimatch (GHSA-g3hv-75wg-m249), sem altos/críticos; produção isolada não tinha avisos. Atualizei parser/plugin TypeScript ESLint para8.74.0 e limitei versões vulneráveis7–10 do minimatch à11.0.1 via override. O lockfile foi regenerado com scripts de instalação desativados. A auditoria completa depois retornou0avisos. A compatibilidade do override é exigida pelo build, lint, testes e pacote no CI; isso não constitui garantia de ausência de vulnerabilidades.
 +Fonte pública: https://github.com/advisories/GHSA-g3hv-75wg-m249 .
+diff --git a/docs/UI-LAB-R5.md b/docs/UI-LAB-R5.md
+new file mode 100644
+index 0000000..4841ae7
+--- /dev/null
++++ b/docs/UI-LAB-R5.md
+@@ -0,0 +1,20 @@
++# Moon UI Lab 5
++
++Versão experimental: 0.6.0-alpha.8.lab.5.
++
++## Personalização
++
++- A Home mantém **Personalizar meu Moon** visível durante a edição. O painel pede para aplicar ou cancelar a edição da Home antes de abrir o Studio, preservando o rascunho em andamento. Em janelas estreitas, o editor e a bandeja de conteúdo passam a ocupar uma coluna rolável.
++- O painel rápido oferece **Cores e papel de parede**, que abre a seção Aparência do Moon Studio com o editor de cores e os controles de wallpaper.
++- **Restaurar padrão do laboratório** reaplica o estilo Minimalista com abas no topo e densidade compacta. **Desfazer preset** reverte a última aplicação, incluindo a restauração. Essas ações usam os campos de layout do preset no escopo de personalização atual.
++- **Configurar barra lateral** fica logo após a marca Moon. **Ferramentas do laboratório** reúne o acesso a estilo, mapa de abas e captura. Em janelas estreitas, mapa e captura são acessíveis pelo menu.
++- **Recursos em preparação** lista Moon AI, conexões MCP, extensões e conta Moon como indisponíveis. O catálogo pode ser ocultado nas preferências do painel rápido.
++
++## Verificação
++
++- `npx vitest run tests/unit/lab-chrome.test.ts tests/unit/lab-presets.test.ts` passou com 17 testes.
++- `npm run compile` e ESLint dos quatro arquivos TypeScript/JavaScript alterados nesta revisão passaram.
++- `node scripts/lab-preview.mjs` passou no Electron de desenvolvimento com perfil temporário e navegação offline. O script percorre cinco presets, recarrega e desfaz um preset, restaura a densidade e a posição de abas padrão, abre o catálogo e confirma a entrada direta nos controles de cores e wallpaper.
++- A 800×700 com zoom de 200%, o script abriu o painel de ferramentas, localizou mapa e captura, abriu a personalização durante a edição da Home e cancelou a edição. As capturas estão em `lab-evidence/narrow-tools.png`, `lab-evidence/narrow-home-edit.png`, `lab-evidence/catalogue.png` e `lab-evidence/settings.png`.
++
++Os resultados cobrem o fluxo de desenvolvimento e os tamanhos de janela exercitados no script. Leitor de tela, preferência de usuários e execução do instalador ficam fora dessa verificação.
 diff --git a/docs/lunar-lab-design.md b/docs/lunar-lab-design.md
 new file mode 100644
 index 0000000..e29a7ee
@@ -730,21 +761,21 @@ index 77c37a7..0cecd41 100644
 +app.setPath("sessionData", labData);
 +await import("./dist/types/apps/desktop/electron/main/main.js");
 diff --git a/package-lock.json b/package-lock.json
-index 911e8c6..1a13285 100644
+index 911e8c6..99715db 100644
 --- a/package-lock.json
 +++ b/package-lock.json
 @@ -1,12 +1,12 @@
  {
    "name": "moon-browser",
 -  "version": "0.6.0-alpha.8",
-+  "version": "0.6.0-alpha.8.lab.4",
++  "version": "0.6.0-alpha.8.lab.5",
    "lockfileVersion": 3,
    "requires": true,
    "packages": {
      "": {
        "name": "moon-browser",
 -      "version": "0.6.0-alpha.8",
-+      "version": "0.6.0-alpha.8.lab.4",
++      "version": "0.6.0-alpha.8.lab.5",
        "license": "MIT",
        "workspaces": [
          "apps/desktop",
@@ -1078,14 +1109,14 @@ index 911e8c6..1a13285 100644
        "engines": {
          "node": "18 || 20 || >=22"
 diff --git a/package.json b/package.json
-index 9ac504f..6333c55 100644
+index 9ac504f..8023ce8 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,6 +1,6 @@
  {
    "name": "moon-browser",
 -  "version": "0.6.0-alpha.8",
-+  "version": "0.6.0-alpha.8.lab.4",
++  "version": "0.6.0-alpha.8.lab.5",
    "description": "Moon Browser — ergonomic, privacy-conscious and highly customizable desktop browser.",
    "desktopName": "moon-browser.desktop",
    "private": true,
@@ -1148,18 +1179,19 @@ index 0000000..469d26a
 +} finally { await browser.close(); }
 diff --git a/scripts/lab-preview.mjs b/scripts/lab-preview.mjs
 new file mode 100644
-index 0000000..c8a8fa9
+index 0000000..87bd5a8
 --- /dev/null
 +++ b/scripts/lab-preview.mjs
-@@ -0,0 +1,88 @@
-+/* global process, console, setTimeout */
+@@ -0,0 +1,139 @@
++/* global process, console, setTimeout, innerWidth, innerHeight */
++import { Buffer } from 'node:buffer';
 +import { _electron as electron, expect } from '@playwright/test';
-+import { mkdir, mkdtemp } from 'node:fs/promises';
++import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 +import { join } from 'node:path';
 +import { tmpdir } from 'node:os';
 +await mkdir('lab-evidence', { recursive: true });
 +const profile = await mkdtemp(join(tmpdir(), 'moon-ui-lab-presets-'));
-+const app = await electron.launch({args:['.'], env:{...process.env, NODE_ENV:'test', MOON_TEST_OFFLINE:'1', MOON_TEST_PROFILE_DIR:profile}});
++const app = await electron.launch({args:[`--user-data-dir=${join(profile,'electron')}`,'.'], env:{...process.env, NODE_ENV:'test', MOON_TEST_OFFLINE:'1', MOON_TEST_PROFILE_DIR:join(profile,'profile')}});
 +try {
 +  app.process().stderr.on('data', data => console.error(String(data)));
 +  await app.firstWindow();
@@ -1174,6 +1206,10 @@ index 0000000..c8a8fa9
 +  const documentRoot = page.locator('html');
 +  const openPresets = () => page.getByRole('button', {name:'Configurar barra lateral',exact:true}).click();
 +  const closePresets = () => page.getByRole('button', {name:'Fechar painel rápido',exact:true}).click();
++  const labTools = page.getByRole('button', {name:'Ferramentas do laboratório',exact:true});
++  const quickPanel = page.getByRole('dialog', {name:'Sua barra, do seu jeito'});
++  const toolsPanel = page.getByRole('dialog', {name:'Ferramentas do laboratório'});
++  const homeEntry = page.getByRole('button', {name:'Personalizar meu Moon',exact:true});
 +  const applyPreset = async (preset, tabs, density) => {
 +    await page.getByLabel('Estilo da interface', {exact:true}).selectOption(preset);
 +    await page.getByRole('button', {name:'Aplicar preset',exact:true}).click();
@@ -1188,7 +1224,7 @@ index 0000000..c8a8fa9
 +  await page.keyboard.press('ControlOrMeta+k');
 +  await expect(page.getByRole('textbox', {name:'Pesquisar com o Moon'})).toBeFocused();
 +  await openPresets();
-+  await expect(page.getByRole('dialog', {name:'Sua barra, do seu jeito'})).toBeVisible();
++  await expect(quickPanel).toBeVisible();
 +  await page.screenshot({path:'lab-evidence/quick-settings.png'});
 +  await applyPreset('classic', 'top', 'comfortable');
 +  await closePresets();
@@ -1216,16 +1252,25 @@ index 0000000..c8a8fa9
 +  await closePresets();
 +  await page.screenshot({path:'lab-evidence/preset-custom.png'});
 +  await openPresets();
-+  await applyPreset('minimal', 'top', 'compact');
++  await quickPanel.getByRole('button', {name:'Restaurar padrão do laboratório',exact:true}).click();
++  await expect(shell).toHaveAttribute('data-lab-mode','minimal');
++  await expect(documentRoot).toHaveAttribute('data-moon-tabs','top');
++  await expect(documentRoot).toHaveAttribute('data-moon-density','compact');
++  await expect(quickPanel.getByText('Padrão do laboratório restaurado.')).toBeVisible();
 +  await closePresets();
-+  await page.getByRole('button',{name:'Moon AI · prévia',exact:true}).click();
-+  await expect(page.getByText('Seu contexto permanece neste dispositivo.',{exact:false})).toBeVisible();
-+  await page.getByRole('button',{name:'Fechar painel rápido',exact:true}).click();
++  await labTools.click();
++  await toolsPanel.getByRole('button',{name:'Recursos em preparação',exact:true}).click();
++  const catalogue = page.getByRole('dialog',{name:'Recursos em preparação'});
++  await expect(catalogue.getByText('Estes recursos estão indisponíveis no laboratório.')).toBeVisible();
++  await expect(catalogue.locator('dt')).toHaveText(['Moon AI','Conexões MCP','Extensões','Conta Moon']);
++  await page.screenshot({path:'lab-evidence/catalogue.png'});
++  await closePresets();
 +  await page.getByRole('button',{name:'Música e podcasts',exact:true}).click();
 +  await expect(page.getByRole('button',{name:'Abrir Spotify',exact:true})).toBeVisible();
 +  await page.screenshot({path:'lab-evidence/music.png'});
 +  await page.getByRole('button',{name:'Fechar painel rápido',exact:true}).click();
-+  await page.getByRole('button',{name:'Organizar abas',exact:true}).click();
++  await labTools.click();
++  await toolsPanel.getByRole('button',{name:'Organizar abas',exact:true}).click();
 +  await expect(page.getByRole('dialog',{name:'Seu mapa de abas'})).toBeVisible();
 +  await page.screenshot({path:'lab-evidence/tab-map.png'});
 +  await page.getByRole('button',{name:'Fechar painel rápido',exact:true}).click();
@@ -1236,8 +1281,45 @@ index 0000000..c8a8fa9
 +    const db = new Database(':memory:');
 +    try { return db.prepare('select 1 as ok').get(); } finally { db.close(); }
 +  }));
-+  await page.getByLabel('Configurações', {exact:true}).click();
++  await homeEntry.click();
++  await quickPanel.getByRole('button',{name:'Cores e papel de parede',exact:true}).click();
++  await expect(page.getByRole('heading',{name:'Editor livre de cores',exact:true})).toBeVisible();
++  await expect(page.getByRole('heading',{name:'Wallpaper e filtros',exact:true})).toBeVisible();
 +  await page.screenshot({path:'lab-evidence/settings.png'});
++  await page.getByRole('button',{name:'Fechar e cancelar alterações',exact:true}).click();
++
++  await app.evaluate(({BrowserWindow}) => {
++    const win = BrowserWindow.getAllWindows().find(window => window.webContents.getURL().endsWith('/index.html'));
++    win.setSize(800,700);
++    win.webContents.setZoomFactor(2);
++  });
++  const insideViewport = control => control.evaluate(el => {
++    const {left,top,right,bottom} = el.getBoundingClientRect();
++    return left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight;
++  });
++  const zoomScreenshot = async name => {
++    const png = await app.evaluate(async ({BrowserWindow}) => {
++      const win = BrowserWindow.getAllWindows().find(window => window.webContents.getURL().endsWith('/index.html'));
++      return (await win.webContents.capturePage()).toPNG().toString('base64');
++    });
++    await writeFile(join('lab-evidence', name), Buffer.from(png, 'base64'));
++  };
++  await expect.poll(() => insideViewport(labTools)).toBe(true);
++  await labTools.click();
++  await expect(toolsPanel.getByRole('button',{name:'Capturar página',exact:true})).toBeVisible();
++  await expect(toolsPanel.getByRole('button',{name:'Organizar abas',exact:true})).toBeVisible();
++  await zoomScreenshot('narrow-tools.png');
++  await closePresets();
++  await page.getByRole('button',{name:'Editar Home',exact:true}).click();
++  await expect(shell.locator('.moon-home')).toHaveClass(/is-home-editing/);
++  await expect.poll(() => insideViewport(homeEntry)).toBe(true);
++  await zoomScreenshot('narrow-home-edit.png');
++  await homeEntry.click();
++  await expect(quickPanel).toBeVisible();
++  await quickPanel.getByRole('button',{name:'Cores e papel de parede',exact:true}).click();
++  await expect(quickPanel.getByText('Aplique ou cancele a edição da Home antes de abrir o Moon Studio.')).toBeVisible();
++  await closePresets();
++  await page.getByRole('button',{name:'Cancelar edição da Home',exact:true}).click();
 +  console.log(JSON.stringify({title:await page.title(),url:page.url(),shell:await page.locator('.moon-browser-shell').count()}));
 +} finally { await app.close(); }
 diff --git a/scripts/lab-quality.mjs b/scripts/lab-quality.mjs
@@ -1586,10 +1668,10 @@ index 0000000..402478a
 +});
 diff --git a/tests/unit/lab-chrome.test.ts b/tests/unit/lab-chrome.test.ts
 new file mode 100644
-index 0000000..8e91502
+index 0000000..c0024aa
 --- /dev/null
 +++ b/tests/unit/lab-chrome.test.ts
-@@ -0,0 +1,138 @@
+@@ -0,0 +1,189 @@
 +// @vitest-environment happy-dom
 +import { afterEach, expect, it, vi } from 'vitest';
 +import { installLabChrome } from '../../ui/lab/lab-chrome.js';
@@ -1599,10 +1681,16 @@ index 0000000..8e91502
 +  const root=document.createElement('div');const rail=document.createElement('aside');const toolbar=document.createElement('div');const home=document.createElement('main');root.append(rail,toolbar,home);document.body.append(root);
 +  const navigate=vi.fn();const contentVisible=vi.fn(async()=>{});
 +  const presetApply = vi.fn(async () => null);
-+  installLabChrome({root,rail,toolbar,home,navigate,contentVisible,settings:vi.fn(),tabs:()=>[{id:'one',title:'Minha aba',url:'moon://newtab'}],activate:vi.fn(),railControls:new Map(),presetLayout:{apply:presetApply,undo:vi.fn(async()=>{})}, ...(capture ? {capture} : {})});
-+  return {root,navigate,contentVisible,presetApply};
++  const settings = vi.fn();
++  installLabChrome({root,rail,toolbar,home,navigate,contentVisible,settings,tabs:()=>[{id:'one',title:'Minha aba',url:'moon://newtab'}],activate:vi.fn(),railControls:new Map(),presetLayout:{apply:presetApply,undo:vi.fn(async()=>{})}, ...(capture ? {capture} : {})});
++  return {root,navigate,contentVisible,presetApply,settings};
 +}
-+async function quick(root:HTMLElement){(root.querySelector('[aria-label="Configurar barra lateral"]') as HTMLButtonElement).click();await vi.waitFor(()=>expect(root.querySelector('[role="dialog"]')).not.toBeNull());}
++const control = (root: HTMLElement, label: string) => root.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
++async function quick(root:HTMLElement){control(root,'Configurar barra lateral').click();await vi.waitFor(()=>expect(root.querySelector('[role="dialog"]')).not.toBeNull());}
++async function tools(root: HTMLElement) {
++  control(root, 'Ferramentas do laboratório').click();
++  await vi.waitFor(() => expect(root.querySelector('[role="dialog"] h2')?.textContent).toBe('Ferramentas do laboratório'));
++}
 +it('defaults to Minimal and persists an explicit, reversible preset choice',async()=>{
 +  const {root}=mount();
 +  expect(root.dataset.labMode).toBe('minimal');
@@ -1641,11 +1729,52 @@ index 0000000..8e91502
 +  for(const value of ['javascript:alert(1)','https://user:password@example.com']){input.value=value;form.dispatchEvent(new Event('submit',{cancelable:true}));expect(root.textContent).toContain('sem credenciais');}
 +  expect(navigate).not.toHaveBeenCalled();expect(localStorage.getItem('moon:lab:chrome:v3')).toBeNull();
 +});
-+it('never presents placeholder AI as a completed request',async()=>{
-+  const {root,navigate,contentVisible}=mount();(root.querySelector('[aria-label="Moon AI · prévia"]') as HTMLButtonElement).click();await vi.waitFor(()=>expect(root.querySelector('[role="dialog"]')).not.toBeNull());
-+  expect(root.textContent).toContain('ainda não estão disponíveis');expect(contentVisible).toHaveBeenCalledWith(false);expect(navigate).not.toHaveBeenCalled();
++it('describes future resources in one read-only catalogue', async () => {
++  const { root, navigate, contentVisible } = mount();
++  await tools(root);
++  control(root, 'Recursos em preparação').click();
++  const dialog = root.querySelector('[role="dialog"]')!;
++  await vi.waitFor(() => expect(dialog.querySelector('h2')?.textContent).toBe('Recursos em preparação'));
++  expect(dialog.textContent).toContain('indisponíveis no laboratório');
++  expect([...dialog.querySelectorAll('dt')].map(node => node.textContent)).toEqual(['Moon AI', 'Conexões MCP', 'Extensões', 'Conta Moon', 'Captura de página']);
++  expect(dialog.querySelectorAll('button')).toHaveLength(1);
++  expect(contentVisible).toHaveBeenCalledWith(false);
++  expect(navigate).not.toHaveBeenCalled();
 +});
 +
++it('restores the laboratory default separately from undoing a preset', async () => {
++  localStorage.setItem('moon:lab:chrome:v3', JSON.stringify({mode:'gamer', enabled:['music'], custom:'https://example.test/'}));
++  const { root, presetApply } = mount();
++  await quick(root);
++  const undo = control(root, 'Desfazer preset');
++  expect(undo.disabled).toBe(true);
++  control(root, 'Restaurar padrão do laboratório').click();
++  await vi.waitFor(() => expect(root.dataset.labMode).toBe('minimal'));
++  expect(presetApply).toHaveBeenCalledWith('minimal');
++  expect(JSON.parse(localStorage.getItem('moon:lab:chrome:v3')!)).toMatchObject({mode:'minimal', enabled:['music'], custom:'https://example.test/'});
++  undo.click();
++  await vi.waitFor(() => expect(root.dataset.labMode).toBe('gamer'));
++});
++
++it('opens the appearance section directly from the Home customization panel', async () => {
++  const {root, settings, contentVisible}=mount();
++  control(root, 'Personalizar meu Moon').click();
++  await vi.waitFor(() => expect(control(root, 'Cores e papel de parede')).toBeTruthy());
++  control(root, 'Cores e papel de parede').click();
++  await vi.waitFor(() => expect(settings).toHaveBeenCalledWith('appearance'));
++  expect(root.querySelector('[role="dialog"]')).toBeNull();
++  expect(contentVisible.mock.calls).toEqual([[false], [true]]);
++});
++
++it('keeps Home editing open when the quick panel offers Moon Studio', async () => {
++  const { root, settings } = mount();
++  root.querySelector('main')!.classList.add('is-home-editing');
++  control(root, 'Personalizar meu Moon').click();
++  await vi.waitFor(() => expect(control(root, 'Cores e papel de parede')).toBeTruthy());
++  control(root, 'Cores e papel de parede').click();
++  expect(root.querySelector('.moon-lab-panel-status')?.textContent).toContain('Aplique ou cancele a edição da Home');
++  expect(settings).not.toHaveBeenCalled();
++});
 +
 +it('exposes customization from Home and stages a thumbnail without applying it', async () => {
 +  const { root, presetApply } = mount();
@@ -1707,16 +1836,20 @@ index 0000000..8e91502
 +  expect(navigate).not.toHaveBeenCalled();
 +});
 +
-+it('persists optional preview visibility without changing configured services', async () => {
++it('persists optional catalogue visibility without changing configured services', async () => {
 +  const { root } = mount();
 +  await quick(root);
-+  const label = [...root.querySelectorAll('label')].find(node => node.textContent?.includes('Mostrar prévias de recursos'));
++  const label = [...root.querySelectorAll('label')].find(node => node.textContent?.includes('Mostrar catálogo de recursos em preparação'));
 +  const toggle = label!.querySelector<HTMLInputElement>('input')!;
 +  toggle.checked = false;
 +  toggle.dispatchEvent(new Event('change'));
-+  expect(root.querySelector<HTMLElement>('[aria-label="Moon AI · prévia"]')?.hidden).toBe(true);
++  control(root, 'Fechar painel rápido').click();
++  await tools(root);
++  expect(control(root, 'Recursos em preparação')).toBeNull();
 +  expect(root.querySelector<HTMLElement>('[aria-label="Música e podcasts"]')?.hidden).toBe(false);
-+  expect(mount().root.querySelector<HTMLElement>('[aria-label="Moon AI · prévia"]')?.hidden).toBe(true);
++  const reloaded = mount().root;
++  await tools(reloaded);
++  expect(control(reloaded, 'Recursos em preparação')).toBeNull();
 +});
 +
 +it.each([[true, 'Captura salva.'], [false, 'Captura cancelada.']] as const)('reports capture result %s only after the callback', async (saved, message) => {
@@ -1995,7 +2128,7 @@ index 0000000..893659d
 +  });
 +});
 diff --git a/ui/browser-shell.ts b/ui/browser-shell.ts
-index f2473d7..29f650f 100644
+index f2473d7..7e10313 100644
 --- a/ui/browser-shell.ts
 +++ b/ui/browser-shell.ts
 @@ -1,4 +1,6 @@
@@ -2035,14 +2168,25 @@ index f2473d7..29f650f 100644
      main.append(tabsBar, this.#toolbar.element, this.#workspaceBar.element, content, this.#downloadShelf.element); shell.append(this.#chromeWallpaper, rail, this.#drawer, main); this.container.replaceChildren(shell, this.#zenExit);
 +    installLabChrome({root:this.container, rail, toolbar:this.#toolbar.accessories, home:this.#home,
 +      ...(this.#bridge?.capturePage ? {capture:()=>this.#bridge!.capturePage!()} : {}),
-+      navigate:url=>{void this.#navigate(url);}, settings:()=>{void this.#openSettings();},
++      navigate:url=>{void this.#navigate(url);}, settings:section=>{void this.#openSettings("modal",section);},
 +      contentVisible:visible=>this.#bridge?.setContentVisible(visible && !this.#settings) ?? Promise.resolve(),
 +      tabs:()=>[...this.#tabs.values()], activate:id=>{void this.#activate(id);}, railControls:this.#rail, workspaces:()=>this.#workspaces,
 +      presetLayout:createLabPresetLayout(this.#customization,()=>!this.#bridge || this.#labCustomizationReady)});
      this.#renderAdblock();
    }
  
-@@ -940,7 +951,12 @@ class BrowserShell {
+@@ -613,8 +624,10 @@ class BrowserShell {
+   #empty(name: IconName, title: string, detail: string): void { const empty = el("div", "moon-empty"); empty.append(svg(name), el("strong", "", title), el("p", "", detail)); this.#drawerBody.append(empty); }
+ 
+   async #openSettings(presentation: "modal" | "page" = "modal", initialSection?: SettingsSection): Promise<void> {
++    if (initialSection === "appearance") this.#customization.setExperience("advanced", "appearance");
+     if (this.#settingsCenter) {
+       if (presentation === "page") { this.#settingsCenter.setPresentation("page"); this.#stage.append(this.#settingsCenter.element); }
++      if (initialSection) this.#settingsCenter.showSection(initialSection);
+       return;
+     }
+     if (this.#settingsOpening) return;
+@@ -940,7 +953,12 @@ class BrowserShell {
        else if (mod && event.shiftKey && key === "w") { event.preventDefault(); this.#toggleDrawer("workspaces"); }
        else if (mod && event.shiftKey && key === "n") { event.preventDefault(); void this.#bridge?.createPrivateWindow(); }
        else if (mod && key === "l") { event.preventDefault(); this.#toolbar.focusOmnibox(); }
@@ -2089,19 +2233,41 @@ index 49e5cd0..eb95baa 100644
    captureResearch?(workspaceId: string, tabIds: string[]): Promise<ResearchSource[]>;
    loadResearchMemory?(workspaceId: string): Promise<ResearchMemory>;
    saveResearchMemory?(workspaceId: string, value: ResearchMemory): Promise<ResearchMemory>;
+diff --git a/ui/customization/customization-center.ts b/ui/customization/customization-center.ts
+index 010f226..83da53f 100644
+--- a/ui/customization/customization-center.ts
++++ b/ui/customization/customization-center.ts
+@@ -153,6 +153,16 @@ export class CustomizationCenter {
+   get presentation(): "modal" | "page" { return this.#presentation; }
+   cancel(): Promise<void> { return this.#close(false); }
+ 
++  showSection(section: SettingsSection): void {
++    this.#active = section;
++    this.#view = "section";
++    if (section === "appearance" || (section === "data" && this.options.createPrivacyPanel)) this.#mode = "advanced";
++    this.options.store.setExperience(this.#mode, section, this.#view);
++    this.#search.value = "";
++    this.#render();
++    void this.options.onNavigateSection?.(section, this.#mode);
++  }
++
+   setPresentation(presentation: "modal" | "page"): void {
+     this.#presentation = presentation;
+     this.element.dataset.presentation = presentation;
 diff --git a/ui/lab/lab-chrome.ts b/ui/lab/lab-chrome.ts
 new file mode 100644
-index 0000000..0dc7a6b
+index 0000000..a8c0511
 --- /dev/null
 +++ b/ui/lab/lab-chrome.ts
-@@ -0,0 +1,345 @@
+@@ -0,0 +1,389 @@
 +import { button, element, icon } from '../browser-shell/dom.js';
-+import { isLabLayoutChange, isLabPreset, LAB_PRESETS, type LabLayoutChange, type LabPreset, type LabPresetLayout } from './lab-presets.js';
++import type { SettingsSection } from '../customization/settings-catalog.js';
++import { DEFAULT_LAB_PRESET, isLabLayoutChange, isLabPreset, LAB_PRESETS, type LabLayoutChange, type LabPreset, type LabPresetLayout } from './lab-presets.js';
 +
 +interface PresetUndo { readonly preset: LabPreset; readonly layout: LabLayoutChange | null }
 +interface LabOptions {
 +  root: HTMLElement; rail: HTMLElement; toolbar: HTMLElement; home: HTMLElement;
-+  navigate(url: string): void; settings(): void;
++  navigate(url: string): void; settings(section?: SettingsSection): void;
 +  contentVisible(visible: boolean): Promise<void>;
 +  tabs(): readonly {id: string; title: string; url: string; workspaceId?: string}[];
 +  activate(id: string): void;
@@ -2129,7 +2295,7 @@ index 0000000..0dc7a6b
 +  const storage = localStorage;
 +  const offline = o.offline ?? true;
 +  const offlineMessage = 'Este laboratório está offline. Nenhum endereço foi aberto.';
-+  let mode: LabPreset = 'minimal';
++  let mode: LabPreset = DEFAULT_LAB_PRESET;
 +  let undo: PresetUndo | undefined;
 +  let enabled: string[] = ['chatgpt','music'];
 +  let custom = '';
@@ -2220,6 +2386,7 @@ index 0000000..0dc7a6b
 +    title.textContent = label;
 +    body.replaceChildren();
 +    build();
++    body.scrollTop = 0;
 +    for (const child of o.root.children) {
 +      if (!(child instanceof HTMLElement) || child === panel || background.has(child)) continue;
 +      background.set(child, child.hasAttribute('inert'));
@@ -2241,6 +2408,12 @@ index 0000000..0dc7a6b
 +  const action = (parent: HTMLElement, label: string, name: Parameters<typeof icon>[0], run: (b: HTMLButtonElement)=>void) => {
 +    const b=button('moon-rail-button moon-lab-rail-action',label); b.append(icon(name)); b.addEventListener('click',()=>run(b)); parent.append(b); return b;
 +  };
++  const panelAction = (parent: HTMLElement, label: string, name: Parameters<typeof icon>[0], run: (b: HTMLButtonElement) => void) => {
++    const control = button('moon-lab-service', label, name);
++    control.append(element('span', '', label));
++    control.addEventListener('click', () => run(control));
++    parent.append(control);
++  };
 +  const links = element('div','moon-lab-rail-services');
 +  function renderLinks(): void { links.replaceChildren(); services.filter(s=>enabled.includes(s[0])).forEach(s=>action(links,s[1],s[3],b=>{
 +    if(s[0]==='music') { void show('Música e podcasts',()=>{
@@ -2251,7 +2424,15 @@ index 0000000..0dc7a6b
 +  }));
 +    if(custom) action(links,'Meu site','grid',b=>openOrExplain('Meu site', custom, b)); }
 +  o.rail.insertBefore(links,o.rail.querySelector('.moon-rail-spacer')); renderLinks();
++  const openStudio = (section?: SettingsSection) => {
++    if (o.home.classList.contains('is-home-editing')) {
++      announce('Aplique ou cancele a edição da Home antes de abrir o Moon Studio.');
++      return;
++    }
++    void hide().then(() => o.settings(section));
++  };
 +  const openQuick = (from?: HTMLElement) => { void show('Sua barra, do seu jeito',()=>{
++    panelAction(body, 'Cores e papel de parede', 'palette', () => openStudio('appearance'));
 +    body.append(element('p','moon-lab-notice','Escolha uma prévia e confirme para aplicar o preset.'));
 +    const presets = element('section', 'moon-lab-presets');
 +    const label = element('label', 'moon-lab-quick-row', 'Estilo da interface');
@@ -2288,8 +2469,13 @@ index 0000000..0dc7a6b
 +    apply.textContent = 'Aplicar preset';
 +    const revert = button('moon-secondary-button', 'Desfazer preset');
 +    revert.textContent = 'Desfazer preset';
++    const restore = button('moon-secondary-button', 'Restaurar padrão do laboratório');
++    restore.textContent = 'Restaurar padrão do laboratório';
++    const restoreDescription = element('p', 'moon-lab-notice', 'O padrão usa o estilo Minimalista, com abas no topo e barras compactas.');
++    restoreDescription.id = 'moon-lab-restore-description';
++    restore.setAttribute('aria-describedby', restoreDescription.id);
 +    const actions = element('div', 'moon-lab-preset-actions');
-+    actions.append(apply, revert);
++    actions.append(apply, revert, restore);
 +    let busy = false;
 +    const sync = () => {
 +      const choice = isLabPreset(select.value) ? select.value : mode;
@@ -2303,6 +2489,7 @@ index 0000000..0dc7a6b
 +      select.disabled = busy;
 +      apply.disabled = busy;
 +      revert.disabled = busy || !undo;
++      restore.disabled = busy;
 +    };
 +    const run = async (change: () => Promise<string>) => {
 +      busy = true;
@@ -2318,16 +2505,23 @@ index 0000000..0dc7a6b
 +      select.value = mode;
 +      return save();
 +    };
-+    apply.addEventListener('click', () => {
-+      const next = select.value;
-+      if (busy || !isLabPreset(next)) return;
++    const applyChoice = (next: LabPreset, restored = false) => {
++      if (busy) return;
 +      void run(async () => {
 +        const layout = await o.presetLayout.apply(next);
-+        if (next === mode && !layout) return "O preset já está aplicado.";
++        if (next === mode && !layout) {
++          select.value = mode;
++          return restored ? 'O padrão do laboratório já está ativo.' : 'O preset já está aplicado.';
++        }
 +        undo = { preset: mode, layout };
-+        return setMode(next) ? `${LAB_PRESETS[next].label} aplicado.` : 'A aparência mudou nesta janela. O preset não pôde ser salvo.';
++        if (!setMode(next)) return 'A aparência mudou nesta janela. O preset não pôde ser salvo.';
++        return restored ? 'Padrão do laboratório restaurado.' : `${LAB_PRESETS[next].label} aplicado.`;
 +      });
++    };
++    apply.addEventListener('click', () => {
++      if (isLabPreset(select.value)) applyChoice(select.value);
 +    });
++    restore.addEventListener('click', () => applyChoice(DEFAULT_LAB_PRESET, true));
 +    revert.addEventListener('click', () => {
 +      const change = undo;
 +      if (busy || !change) return;
@@ -2341,17 +2535,16 @@ index 0000000..0dc7a6b
 +    select.addEventListener('change', sync);
 +    sync();
 +    label.append(select);
-+    presets.append(label, cards, description, actions, result);
++    presets.append(label, cards, description, actions, restoreDescription, result);
 +    body.append(presets);
 +    body.append(element('h3','','Ferramentas do Moon'));
 +    for(const [id,control] of o.railControls){if(id==='settings'||control.hidden)continue;const row=element('label','moon-lab-quick-row',control.getAttribute('aria-label')||id);const check=document.createElement('input');check.type='checkbox';check.checked=!hiddenTools.includes(id);check.addEventListener('change',()=>{hiddenTools=check.checked?hiddenTools.filter(x=>x!==id):[...hiddenTools,id];applyTools();save();});row.append(check);body.append(row);}
-+    const previewPreference = element('label', 'moon-lab-quick-row', 'Mostrar prévias de recursos');
++    const previewPreference = element('label', 'moon-lab-quick-row', 'Mostrar catálogo de recursos em preparação');
 +    const previewToggle = element('input');
 +    previewToggle.type = 'checkbox';
 +    previewToggle.checked = showPreviews;
 +    previewToggle.addEventListener('change', () => {
 +      showPreviews = previewToggle.checked;
-+      updatePreviewVisibility();
 +      save();
 +    });
 +    previewPreference.append(previewToggle);
@@ -2362,34 +2555,49 @@ index 0000000..0dc7a6b
 +    const status=element('p','moon-lab-notice');status.setAttribute('role','status');
 +    form.addEventListener('submit',e=>{e.preventDefault();try{const url=site.value.trim()?new URL(site.value.trim()):undefined;if(url&&(!['https:','http:'].includes(url.protocol)||url.username||url.password))throw Error();custom=url?.href||'';save();renderLinks();status.textContent=custom?'Atalho salvo. A navegação está bloqueada nesta edição offline.':'Atalho removido.';}catch{status.textContent='Use um endereço HTTP ou HTTPS sem credenciais.';}});
 +    form.append(site,submit,status);body.append(element('h3','','Seu site favorito'),form);
-+    const studio=button('moon-primary-button','Abrir Moon Studio');studio.textContent='Abrir Moon Studio';studio.addEventListener('click',()=>{void hide().then(()=>o.settings());});body.append(studio);
++    const studio = button('moon-primary-button', 'Abrir Moon Studio');
++    studio.textContent = 'Abrir Moon Studio';
++    studio.addEventListener('click', () => openStudio());
++    body.append(studio);
 +  },from); };
-+  action(o.rail,'Configurar barra lateral','settings',b=>openQuick(b));
++  const railEntry = action(o.rail,'Configurar barra lateral','settings',b=>openQuick(b));
++  railEntry.classList.add('moon-lab-sidebar-entry');
++  railEntry.append(element('span', 'moon-rail-label', 'Personalizar barra'));
++  o.rail.insertBefore(railEntry, o.rail.querySelector('.moon-brand')?.nextSibling ?? o.rail.firstChild);
 +  const homeEntry = button('moon-secondary-button moon-lab-home-entry', 'Personalizar meu Moon', 'settings');
 +  homeEntry.append(element('span', '', 'Personalizar meu Moon'));
 +  homeEntry.addEventListener('click', () => openQuick(homeEntry));
 +  o.home.append(homeEntry);
 +
 +  const tools = element('div','moon-lab-toolbar-actions');
-+  action(tools,'Organizar abas','grid',b=>{void show('Seu mapa de abas',()=>{
++  const openTabMap = (from: HTMLElement) => { void show('Seu mapa de abas',()=>{
 +    body.append(element('p','moon-lab-notice','As áreas de trabalho reúnem contexto. Selecione uma aba para retomar.'));
 +    const groups=new Map<string, ReturnType<LabOptions['tabs']>[number][]>();
 +    for(const tab of o.tabs()){const key=tab.workspaceId||'Atual';groups.set(key,[...(groups.get(key)||[]),tab]);}
 +    for(const [workspace,tabs] of groups){const group=element('section','moon-lab-tab-group');group.append(element('h3','',`${o.workspaces?.().find(w=>w.id===workspace)?.name || 'Área atual'} · ${tabs.length}`));for(const tab of tabs){const item=button('moon-lab-service',`Retomar ${tab.title}`);item.textContent=tab.title||'Nova guia';item.addEventListener('click',()=>{void hide().then(()=>o.activate(tab.id));});group.append(item);}body.append(group);}
-+  },b);});
-+  const unavailable = (label: string, description: string, trigger: HTMLElement) => {
-+    void show(label, () => body.append(element('p', 'moon-lab-notice', description)), trigger);
++  },from); };
++  action(tools, 'Organizar abas', 'grid', openTabMap).classList.add('moon-lab-toolbar-direct');
++  const showCatalogue = (from: HTMLElement) => {
++    void show('Recursos em preparação', () => {
++      body.append(element('p', 'moon-lab-notice', 'Estes recursos estão indisponíveis no laboratório.'));
++      const catalogue = element('dl', 'moon-lab-catalogue');
++      const entries = [
++        ['Moon AI', 'Pesquisa com IA, resumo de páginas e conversa.'],
++        ['Conexões MCP', 'Conexão com servidores MCP.'],
++        ['Extensões', 'Instalação e gerenciamento de extensões.'],
++        ['Conta Moon', 'Login e sincronização. Este perfil é local.']
++      ];
++      if (!o.capture) entries.push(['Captura de página', 'Salvamento da área visível da página como imagem.']);
++      for (const [name, description] of entries) {
++        const item = element('div', 'moon-lab-catalogue-item');
++        item.append(element('dt', '', name), element('dd', '', description));
++        catalogue.append(item);
++      }
++      body.append(catalogue);
++    }, from);
 +  };
-+  const previewControls: HTMLButtonElement[] = [];
-+  const addPreview = (label: string, name: Parameters<typeof icon>[0], title: string, description: string) => {
-+    const trigger = action(tools, label, name, control => unavailable(title, description, control));
-+    trigger.dataset.labPreview = 'true';
-+    previewControls.push(trigger);
-+  };
-+  const updatePreviewVisibility = () => previewControls.forEach(control => { control.hidden = !showPreviews; });
 +  const capturePage = o.capture;
-+  if (capturePage) {
-+    action(tools, 'Capturar página', 'download', trigger => {
++  const runCapture = capturePage && ((trigger: HTMLButtonElement) => {
 +      trigger.disabled = true;
 +      announce('Preparando a captura da página.');
 +      void (async () => {
@@ -2401,14 +2609,20 @@ index 0000000..0dc7a6b
 +        if (panel.isConnected) announce(message);
 +        else await show('Capturar página', () => { panelStatus.textContent = message; }, trigger);
 +      })();
-+    });
-+  } else {
-+    addPreview('Instantâneo da página · em preparação', 'download', 'Instantâneo da página', 'A captura está em preparação neste laboratório.');
-+  }
-+  addPreview('Conexões MCP · em preparação', 'plugin', 'Conexões MCP', 'Nenhum servidor MCP está conectado.');
-+  addPreview('Extensões · em preparação', 'grid', 'Extensões', 'A instalação de extensões está em preparação.');
-+  addPreview('Conta Moon · em preparação', 'moon', 'Sua conta Moon', 'Este perfil é local. Login e sincronização ainda não estão disponíveis.');
-+  addPreview('Moon AI · prévia', 'sparkles', 'Moon AI', 'Pesquisa com IA, resumo de páginas e conversa ainda não estão disponíveis. Seu contexto permanece neste dispositivo.');
++  });
++  if (runCapture) action(tools, 'Capturar página', 'download', runCapture).classList.add('moon-lab-toolbar-direct');
++  const hub = action(tools, 'Ferramentas do laboratório', 'moon', trigger => {
++    void show('Ferramentas do laboratório', () => {
++      const shortcuts = element('div', 'moon-lab-hub-actions');
++      panelAction(shortcuts, 'Estilo e barra lateral', 'settings', openQuick);
++      panelAction(shortcuts, 'Organizar abas', 'grid', openTabMap);
++      if (runCapture) panelAction(shortcuts, 'Capturar página', 'download', () => { void hide().then(() => runCapture(trigger)); });
++      if (showPreviews) panelAction(shortcuts, 'Recursos em preparação', 'note', showCatalogue);
++      body.append(shortcuts);
++    }, trigger);
++  });
++  hub.classList.add('moon-lab-toolbar-hub');
++  hub.append(element('span', 'moon-lab-toolbar-hub-label', 'Ferramentas'));
 +  if (offline) {
 +    const badge = element('span', 'moon-lab-offline-badge', 'Laboratório offline');
 +    o.toolbar.append(badge);
@@ -2429,12 +2643,7 @@ index 0000000..0dc7a6b
 +    if (offline) composerStatus.textContent = 'Pesquisa indisponível offline. Sua consulta continua neste campo.';
 +    else if (input.value.trim()) o.navigate(input.value.trim());
 +  });
-+  const ai = button('moon-secondary-button', 'Conversa com IA · em preparação');
-+  ai.textContent = 'Conversa · em breve';
-+  ai.addEventListener('click', () => unavailable('Moon AI', 'A conversa com IA está em preparação.', ai));
-+  previewControls.push(ai);
-+  updatePreviewVisibility();
-+  actions.append(composerStatus, search, ai);
++  actions.append(composerStatus, search);
 +  composer.append(input, actions);
 +  o.home.append(composer);
 +  const settingsObserver = new MutationObserver(()=>{const studio=o.root.querySelector('.moon-settings-sidebar');if(studio&&!studio.querySelector('.moon-lab-settings-entry')){const entry=button('moon-secondary-button moon-lab-settings-entry','Estilo e barra lateral');entry.textContent='Estilo e barra lateral';entry.addEventListener('click',()=>openQuick(entry));studio.append(entry);}});
@@ -2442,10 +2651,10 @@ index 0000000..0dc7a6b
 +}
 diff --git a/ui/lab/lab-presets.ts b/ui/lab/lab-presets.ts
 new file mode 100644
-index 0000000..ad4a58c
+index 0000000..0b4b8ab
 --- /dev/null
 +++ b/ui/lab/lab-presets.ts
-@@ -0,0 +1,99 @@
+@@ -0,0 +1,100 @@
 +import type { CustomizationConfig, LayoutSettings } from "../customization/customization-schema.js";
 +import type { CustomizationStore } from "../customization/customization-store.js";
 +
@@ -2462,6 +2671,7 @@ index 0000000..ad4a58c
 +} as const satisfies Record<string, { readonly label: string; readonly description: string; readonly layout: LabLayout | null }>;
 +
 +export type LabPreset = keyof typeof LAB_PRESETS;
++export const DEFAULT_LAB_PRESET: LabPreset = "minimal";
 +export interface LabLayoutChange {
 +  readonly scope: string;
 +  readonly before: LabLayout;
@@ -2558,10 +2768,10 @@ index 70beb15..e506b8e 100644
  body { background: var(--moon-bg); color: var(--moon-text); font-family: Inter, ui-sans-serif, system-ui, sans-serif; line-height: 1.5; overflow: hidden; }
 diff --git a/ui/styles/lunar-lab.css b/ui/styles/lunar-lab.css
 new file mode 100644
-index 0000000..de57c84
+index 0000000..6679a42
 --- /dev/null
 +++ b/ui/styles/lunar-lab.css
-@@ -0,0 +1,1012 @@
+@@ -0,0 +1,1088 @@
 +/* Lunar Lab is scoped to the experimental shell and its settings overlays. */
 +.moon-lunar-lab .moon-lab-panel-header h2 {
 +  flex: 1 1 0; min-inline-size: 0; overflow-wrap: anywhere; line-height: 1.25;
@@ -2967,12 +3177,13 @@ index 0000000..de57c84
 +}
 +
 +@media (max-height: 600px) {
-+  .moon-lunar-lab[data-lab-mode="minimal"] .moon-rail {
++  .moon-lunar-lab .moon-rail {
++    min-block-size: 0;
 +    overflow-y: auto;
 +    scrollbar-width: thin;
 +  }
 +
-+  .moon-lunar-lab[data-lab-mode="minimal"] .moon-rail > button {
++  .moon-lunar-lab .moon-rail > :is(button, .moon-lab-rail-services) {
 +    flex-shrink: 0;
 +  }
 +}
@@ -3312,6 +3523,7 @@ index 0000000..de57c84
 +
 +.moon-lunar-lab .moon-lab-preset-actions button {
 +  margin: 0;
++  white-space: normal;
 +  width: auto;
 +}
 +
@@ -3480,10 +3692,6 @@ index 0000000..de57c84
 +  z-index: 5;
 +}
 +
-+.moon-lunar-lab .moon-home.is-home-editing > .moon-lab-home-entry {
-+  display: none;
-+}
-+
 +.moon-lunar-lab .moon-lab-home-entry .moon-icon {
 +  flex: 0 0 auto;
 +}
@@ -3516,8 +3724,81 @@ index 0000000..de57c84
 +  padding: var(--moon-space-2);
 +}
 +
-+.moon-lunar-lab[data-lab-mode="focus"] .moon-lab-toolbar-actions [data-lab-preview="true"] {
-+  display: none;
++.moon-lunar-lab .moon-lab-sidebar-entry,
++.moon-lunar-lab .moon-lab-toolbar-actions .moon-lab-toolbar-hub {
++  background: var(--moon-surface-raised);
++  border: 1px solid var(--moon-border);
++  color: var(--moon-text);
++}
++
++.moon-lunar-lab .moon-lab-toolbar-actions .moon-lab-toolbar-hub {
++  font-size: var(--moon-font-caption);
++  gap: var(--moon-space-1);
++  min-inline-size: var(--moon-control-height);
++  padding-inline: var(--moon-space-2);
++  width: auto;
++}
++
++.moon-lunar-lab :is(.moon-lab-catalogue, .moon-lab-hub-actions) {
++  display: grid;
++  gap: var(--moon-space-2);
++  margin: 0;
++}
++
++.moon-lunar-lab .moon-lab-catalogue-item {
++  border-block-start: 1px solid var(--lunar-panel-line);
++  padding-block-start: var(--moon-space-2);
++}
++
++.moon-lunar-lab .moon-lab-catalogue dt {
++  font-weight: 650;
++}
++
++.moon-lunar-lab .moon-lab-catalogue dd {
++  color: var(--moon-text-muted);
++  font-size: var(--moon-font-ui);
++  margin: var(--moon-space-1) 0 0;
++}
++
++@media (max-width: 900px) {
++  .moon-lunar-lab .moon-lab-toolbar-actions .moon-lab-toolbar-direct {
++    display: none;
++  }
++
++  .moon-lunar-lab .moon-home.is-home-editing {
++    align-items: stretch;
++    flex-direction: column;
++    gap: var(--moon-space-3);
++    justify-content: flex-start;
++    padding: var(--moon-space-3);
++  }
++
++  .moon-lunar-lab .moon-home.is-home-editing :is(.moon-lab-home-entry, .moon-home-editor, .moon-home-content-tray, .moon-home-grid) {
++    flex: 0 0 auto;
++    inset: auto;
++    position: relative;
++  }
++
++  .moon-lunar-lab .moon-home.is-home-editing > .moon-lab-home-entry {
++    align-self: flex-start;
++    max-inline-size: 100%;
++    order: -2;
++  }
++
++  .moon-lunar-lab .moon-home.is-home-editing .moon-home-editor {
++    flex-wrap: wrap;
++    order: -1;
++  }
++
++  .moon-lunar-lab .moon-home.is-home-editing .moon-home-content-tray {
++    max-width: none;
++    transform: none;
++    width: auto;
++  }
++
++  .moon-lunar-lab .moon-home.is-home-editing .moon-home-grid {
++    padding-block: var(--moon-home-padding);
++  }
 +}
 +
 +@media (max-width: 760px) {
@@ -3526,18 +3807,23 @@ index 0000000..de57c84
 +    padding-inline: var(--moon-space-1);
 +  }
 +
-+  .moon-lunar-lab .moon-lab-toolbar-actions {
-+    max-inline-size: clamp(3.4rem, 17vw, 10rem);
-+    overflow: auto hidden;
-+    scrollbar-width: none;
-+  }
-+
 +  .moon-lunar-lab :is(.moon-address, .moon-omnibox) {
 +    min-inline-size: 0;
 +  }
 +
 +  .moon-lunar-lab .moon-home:not(.is-home-editing) .moon-home-grid {
 +    padding-block-start: max(var(--moon-home-padding), 3.25rem);
++  }
++}
++
++@media (max-width: 620px) {
++  .moon-lunar-lab .moon-lab-toolbar-actions .moon-lab-toolbar-hub {
++    padding-inline: var(--moon-space-1);
++  }
++
++  .moon-lunar-lab .moon-lab-toolbar-hub-label,
++  .moon-lunar-lab .moon-security-text {
++    display: none;
 +  }
 +}
 +
